@@ -1,5 +1,6 @@
 import { Award, BookOpen, Briefcase, CheckCircle2, FileText, ShoppingBag, Sparkles } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { usePageMeta } from '../lib/seo';
 
@@ -15,7 +16,27 @@ export function DashboardPage() {
     jobs,
     certificates,
     user,
+    verifyGatewayCallback,
   } = useAcademy();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [paymentBanner, setPaymentBanner] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    const orderId = searchParams.get('orderId');
+    const authority = searchParams.get('Authority') || searchParams.get('trackId') || '';
+    const status = searchParams.get('Status');
+    if (!orderId) return;
+
+    let active = true;
+    verifyGatewayCallback(orderId, authority, status).then((res) => {
+      if (!active) return;
+      setPaymentBanner({ ok: res.ok, message: res.message });
+      setSearchParams({}, { replace: true });
+    });
+    return () => {
+      active = false;
+    };
+  }, [searchParams, setSearchParams, verifyGatewayCallback]);
 
   usePageMeta({
     title: 'داشبورد کارآموز و کارجو | پلاسما آکادمی',
@@ -37,6 +58,20 @@ export function DashboardPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+      {paymentBanner && (
+        <div
+          className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3 ${
+            paymentBanner.ok
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
+              : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200'
+          }`}
+        >
+          <span>{paymentBanner.message}</span>
+          <button type="button" onClick={() => setPaymentBanner(null)} className="underline shrink-0">
+            بستن
+          </button>
+        </div>
+      )}
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
           <span className="text-xs font-bold text-[var(--gold)]">داشبورد یکپارچه یادگیری و مسیر شغلی</span>

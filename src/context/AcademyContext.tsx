@@ -55,6 +55,8 @@ interface AcademyContextValue {
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<AuthUser>;
   register: (name: string, email: string, password: string, role?: 'student' | 'instructor') => Promise<AuthUser>;
+  sendOtp: (phone: string) => Promise<{ ok: boolean; phone: string; expiresInSec: number; devCode?: string }>;
+  verifyOtp: (phone: string, code: string, name?: string, role?: 'student' | 'instructor') => Promise<AuthUser>;
   logout: () => void;
   // CMS collections
   courses: Course[];
@@ -104,6 +106,11 @@ interface AcademyContextValue {
     isSandbox: boolean;
     refId?: string;
   }>;
+  verifyGatewayCallback: (
+    orderId: string,
+    authority: string,
+    status?: string | null
+  ) => Promise<{ ok: boolean; refId?: string; message: string }>;
   compareIds: string[];
   compareCourses: Course[];
   toggleCompare: (id: string) => void;
@@ -319,6 +326,30 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
+  const sendOtp = async (phone: string) => {
+    return apiFetch<{ ok: boolean; phone: string; expiresInSec: number; devCode?: string }>('/api/auth/otp/send', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+  };
+
+  const verifyOtp = async (phone: string, code: string, name?: string, role: 'student' | 'instructor' = 'student') => {
+    const res = await apiFetch<{
+      token: string;
+      user: AuthUser;
+      enrolledIds: string[];
+      lessonProgress: Record<string, number>;
+    }>('/api/auth/otp/verify', {
+      method: 'POST',
+      body: JSON.stringify({ phone, code, name, role }),
+    });
+    setAuthToken(res.token);
+    setUser(res.user);
+    if (res.enrolledIds) setEnrolledIds(res.enrolledIds);
+    if (res.lessonProgress) setLessonProgress(res.lessonProgress);
+    return res.user;
+  };
+
   const logout = () => {
     setAuthToken(null);
     setUser(null);
@@ -521,6 +552,18 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (res.paymentUrl) {
+      try {
+        localStorage.setItem(
+          'plusma_pending_order',
+          JSON.stringify({
+            orderId: res.order.id,
+            orderToken: res.order.orderToken,
+            courseIds: cartIds,
+          })
+        );
+      } catch {
+        // ignore storage errors
+      }
       return { paymentUrl: res.paymentUrl, isSandbox: false };
     }
 
@@ -547,6 +590,43 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     }
 
     return { paymentUrl: null, isSandbox: true, refId: verify.refId };
+  };
+
+  const verifyGatewayCallback = async (orderId: string, authority: string, status?: string | null) => {
+    let pending: { orderId?: string; orderToken?: string; courseIds?: string[] } = {};
+    try {
+      pending = JSON.parse(localStorage.getItem('plusma_pending_order') || '{}');
+    } catch {
+      pending = {};
+    }
+
+    if (status && status !== 'OK') {
+      localStorage.removeItem('plusma_pending_order');
+      return { ok: false, message: 'پرداخت توسط کاربر لغو شد یا درگاه تایید نکرد.' };
+    }
+
+    try {
+      const verify = await apiFetch<{ verified: boolean; refId: string }>('/api/payments/verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          orderId,
+          authority,
+          orderToken: pending.orderId === orderId ? pending.orderToken : undefined,
+        }),
+      });
+      if (verify.verified) {
+        const boughtIds = Array.isArray(pending.courseIds) && pending.courseIds.length > 0 ? pending.courseIds : cartIds;
+        if (boughtIds.length > 0) {
+          setEnrolledIds((prev) => Array.from(new Set([...prev, ...boughtIds])));
+        }
+        clearCart();
+        localStorage.removeItem('plusma_pending_order');
+        return { ok: true, refId: verify.refId, message: `پرداخت با موفقیت تایید شد. کد رهگیری: ${verify.refId}` };
+      }
+      return { ok: false, message: 'تایید تراکنش از سمت درگاه انجام نشد.' };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'خطا در تایید پرداخت درگاه' };
+    }
   };
 
   const toggleCompare = (id: string) => {
@@ -584,6 +664,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         user,
         login,
         register,
+        sendOtp,
+        verifyOtp,
         logout,
         courses,
         publishedCourses,
@@ -626,6 +708,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         discountPercent,
         applyCoupon,
         checkoutOrder,
+        verifyGatewayCallback,
         compareIds,
         compareCourses,
         toggleCompare,

@@ -13,6 +13,7 @@ import {
   verifyPassword,
 } from './auth.mjs';
 import { createDatabaseAdapter } from './db.mjs';
+import { getOtpConfig, sendOtpCode, verifyOtpCode } from './otp.mjs';
 import { createPaymentRequest, getPaymentConfig, verifyPaymentRequest } from './payment.mjs';
 
 const PORT = Number(process.env.PORT || 4100);
@@ -80,6 +81,7 @@ app.get('/api/health', (_req, res) => {
     service: 'plusma-academy-api',
     dbMode: dbAdapter.mode,
     payment: getPaymentConfig(),
+    otp: getOtpConfig(),
     counts: {
       courses: db.courses.length,
       articles: db.articles.length,
@@ -104,6 +106,7 @@ app.get('/api/bootstrap', (req, res) => {
     jobs: (db.jobs || []).filter((j) => j.status === 'active'),
     siteSettings: db.siteSettings,
     payment: getPaymentConfig(),
+    otp: getOtpConfig(),
     user: user ? { id: user.id, name: user.name, email: user.email, role: user.role } : null,
     enrolledIds,
     lessonProgress,
@@ -160,6 +163,55 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
     user: { id: req.user.id, name: req.user.name, email: req.user.email, role: req.user.role },
     enrolledIds: db.enrollments[req.user.id] || [],
     lessonProgress: db.progress[req.user.id] || {},
+  });
+});
+
+app.post('/api/auth/otp/send', authRateLimit, async (req, res) => {
+  try {
+    const result = await sendOtpCode(req.body?.phone);
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ error: result.error });
+    }
+    res.json({
+      ok: true,
+      phone: result.phone,
+      provider: result.provider,
+      expiresInSec: result.expiresInSec,
+      ...(result.devCode ? { devCode: result.devCode } : {}),
+    });
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'خطا در ارسال پیامک کد تایید' });
+  }
+});
+
+app.post('/api/auth/otp/verify', authRateLimit, (req, res) => {
+  const { phone, code, name, role } = req.body || {};
+  const check = verifyOtpCode(phone, code);
+  if (!check.ok) {
+    return res.status(check.status || 400).json({ error: check.error });
+  }
+
+  let found = db.users.find((u) => u.phone === check.phone);
+  if (!found) {
+    const safeRole = role === 'instructor' ? 'instructor' : 'student';
+    found = {
+      id: `u-${Date.now()}`,
+      name: String(name || '').trim() || `کاربر ${check.phone.slice(-4)}`,
+      email: `${check.phone}@mobile.plusmaacademy.ir`,
+      phone: check.phone,
+      role: safeRole,
+      passwordHash: hashPassword(crypto.randomBytes(16).toString('hex')),
+    };
+    db.users.push(found);
+    saveDb();
+  }
+
+  const token = signToken({ id: found.id, name: found.name, email: found.email, role: found.role });
+  res.json({
+    token,
+    user: { id: found.id, name: found.name, email: found.email, role: found.role },
+    enrolledIds: db.enrollments[found.id] || [],
+    lessonProgress: db.progress[found.id] || {},
   });
 });
 
