@@ -1,6 +1,7 @@
 import { Award, BookOpen, Briefcase, CheckCircle2, FileText, ShoppingBag, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AuthGate } from '../components/AuthGate';
 import { useAcademy } from '../context/AcademyContext';
 import { usePageMeta } from '../lib/seo';
 
@@ -55,6 +56,36 @@ export function DashboardPage() {
         (req) => !Array.from(userSkillSet).some((u) => req.toLowerCase().includes(u) || u.includes(req.toLowerCase()))
       )
     : [];
+
+  if (!user) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+        {paymentBanner && (
+          <div
+            className={`max-w-md mx-auto p-4 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3 ${
+              paymentBanner.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
+                : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200'
+            }`}
+          >
+            <span>{paymentBanner.message}</span>
+            <button type="button" onClick={() => setPaymentBanner(null)} className="underline shrink-0">
+              بستن
+            </button>
+          </div>
+        )}
+        <AuthGate
+          requiredRoles={['student', 'instructor', 'employer', 'admin']}
+          title="ورود و ثبت نام کارآموز / کارجو"
+          subtitle="برای دسترسی به دوره های من، آزمون، گواهینامه و پیگیری درخواست های شغلی با پیامک (OTP) یا ایمیل وارد شوید."
+          allowRegister
+          defaultRegisterRole="student"
+        >
+          {() => null}
+        </AuthGate>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">

@@ -3,11 +3,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useAcademy, type AuthUser } from '../context/AcademyContext';
 
 interface AuthGateProps {
-  requiredRoles: Array<'admin' | 'instructor' | 'student'>;
+  requiredRoles: Array<'admin' | 'instructor' | 'student' | 'employer'>;
   title: string;
   subtitle: string;
   allowRegister?: boolean;
-  defaultRegisterRole?: 'instructor' | 'student';
+  defaultRegisterRole?: 'instructor' | 'student' | 'employer';
+  compact?: boolean;
   children: (user: AuthUser) => React.ReactNode;
 }
 
@@ -17,6 +18,7 @@ export function AuthGate({
   subtitle,
   allowRegister = false,
   defaultRegisterRole = 'student',
+  compact = false,
   children,
 }: AuthGateProps) {
   const { user, login, register, sendOtp, verifyOtp, logout } = useAcademy();
@@ -100,8 +102,8 @@ export function AuthGate({
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-14">
-      <div className="p-7 rounded-3xl bg-[var(--card)] border border-[var(--border)] shadow-xl space-y-6">
+    <div className={compact ? 'w-full' : 'max-w-md mx-auto px-4 py-14'}>
+      <div className={`${compact ? 'p-5 rounded-2xl' : 'p-7 rounded-3xl shadow-xl'} bg-[var(--card)] border border-[var(--border)] space-y-5`}>
         <div className="text-center space-y-2">
           <div className="w-12 h-12 rounded-2xl bg-[var(--navy)] text-[var(--primary)] flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />

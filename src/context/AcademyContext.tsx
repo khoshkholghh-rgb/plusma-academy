@@ -38,7 +38,8 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: 'admin' | 'instructor' | 'student';
+  phone?: string;
+  role: 'admin' | 'instructor' | 'student' | 'employer';
 }
 
 export interface PaymentInfo {
@@ -54,9 +55,19 @@ interface AcademyContextValue {
   // Auth
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<AuthUser>;
-  register: (name: string, email: string, password: string, role?: 'student' | 'instructor') => Promise<AuthUser>;
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    role?: 'student' | 'instructor' | 'employer'
+  ) => Promise<AuthUser>;
   sendOtp: (phone: string) => Promise<{ ok: boolean; phone: string; expiresInSec: number; devCode?: string }>;
-  verifyOtp: (phone: string, code: string, name?: string, role?: 'student' | 'instructor') => Promise<AuthUser>;
+  verifyOtp: (
+    phone: string,
+    code: string,
+    name?: string,
+    role?: 'student' | 'instructor' | 'employer'
+  ) => Promise<AuthUser>;
   logout: () => void;
   // CMS collections
   courses: Course[];
@@ -313,7 +324,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
-  const register = async (name: string, email: string, password: string, role: 'student' | 'instructor' = 'student') => {
+  const register = async (
+    name: string,
+    email: string,
+    password: string,
+    role: 'student' | 'instructor' | 'employer' = 'student'
+  ) => {
     const res = await apiFetch<{
       token: string;
       user: AuthUser;
@@ -333,7 +349,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const verifyOtp = async (phone: string, code: string, name?: string, role: 'student' | 'instructor' = 'student') => {
+  const verifyOtp = async (
+    phone: string,
+    code: string,
+    name?: string,
+    role: 'student' | 'instructor' | 'employer' = 'student'
+  ) => {
     const res = await apiFetch<{
       token: string;
       user: AuthUser;

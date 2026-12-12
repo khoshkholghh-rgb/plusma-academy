@@ -1,6 +1,8 @@
-import { Building2, CheckCircle2, ClipboardList, Kanban, Search, Send, ShieldCheck, Users } from 'lucide-react';
+import { Building2, CheckCircle2, ClipboardList, Kanban, Search, Send, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { AuthGate } from '../components/AuthGate';
 import { Reveal } from '../components/MotionPrimitives';
+import { useAcademy } from '../context/AcademyContext';
 import { apiFetch } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
@@ -27,7 +29,8 @@ interface TalentCandidate {
 const ATS_STAGES = ['دریافت رزومه', 'غربالگری', 'ارزیابی', 'مصاحبه', 'پیشنهاد همکاری', 'جذب'] as const;
 
 export function EmployersPage() {
-  const [tab, setTab] = useState<'request' | 'ats' | 'talent'>('request');
+  const { user } = useAcademy();
+  const [tab, setTab] = useState<'request' | 'ats' | 'talent' | 'auth'>('request');
 
   // Talent Request Form
   const [organization, setOrganization] = useState('');
@@ -52,7 +55,10 @@ export function EmployersPage() {
     path: '/employers',
   });
 
+  const canAccessEmployerTools = Boolean(user && (user.role === 'employer' || user.role === 'admin'));
+
   useEffect(() => {
+    if (!canAccessEmployerTools) return;
     if (tab === 'ats') {
       apiFetch<{ applications: AtsApplication[] }>('/api/employers/ats')
         .then((res) => setApplications(res.applications || []))
@@ -62,7 +68,7 @@ export function EmployersPage() {
         .then((res) => setCandidates(res.candidates || []))
         .catch(() => {});
     }
-  }, [tab]);
+  }, [tab, canAccessEmployerTools]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -145,6 +151,16 @@ export function EmployersPage() {
         >
           <Users className="w-4 h-4" />
           <span>بانک استعدادها (ناشناس)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('auth')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition ${
+            tab === 'auth' ? 'bg-[var(--primary)] text-white' : 'bg-[var(--card)] border border-[var(--border)]'
+          }`}
+        >
+          <UserCheck className="w-4 h-4" />
+          <span>{canAccessEmployerTools ? `پنل کارفرما (${user?.name})` : 'ثبت نام / ورود کارفرما'}</span>
         </button>
       </div>
 
@@ -275,84 +291,141 @@ export function EmployersPage() {
 
       {/* TAB 2: ATS KANBAN */}
       {tab === 'ats' && (
-        <div className="space-y-4">
-          <div className="text-xs text-[var(--muted)]">
-            مدیریت مراحل متقاضیان ثبت شده در سیستم (یادداشت های کارشناسان برای کارجو قابل مشاهده نیستند).
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3">
-            {ATS_STAGES.map((stageName) => {
-              const items = applications.filter((a) => (a.stage || 'دریافت رزومه') === stageName);
-              return (
-                <div key={stageName} className="p-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 min-h-[200px]">
-                  <div className="text-xs font-extrabold flex items-center justify-between">
-                    <span>{stageName}</span>
-                    <span className="px-2 py-0.5 rounded bg-[var(--bg)]">{items.length}</span>
-                  </div>
-                  {items.length === 0 ? (
-                    <div className="text-[11px] text-[var(--muted)] py-6 text-center">خالی</div>
-                  ) : (
-                    items.map((app) => (
-                      <div key={app.id} className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-2 text-xs">
-                        <div className="font-bold">{app.fullName}</div>
-                        <div className="text-[11px] text-[var(--muted)]">{app.jobTitle}</div>
-                        <select
-                          value={app.stage || 'دریافت رزومه'}
-                          onChange={(e) => handleStageChange(app.id, e.target.value)}
-                          className="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px]"
-                        >
-                          {ATS_STAGES.map((s) => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
-                        </select>
+        <AuthGate
+          requiredRoles={['employer', 'admin']}
+          title="ورود یا ثبت نام کارفرما (ATS)"
+          subtitle="برای مدیریت متقاضیان و مراحل جذب، با پیامک (OTP) یا ایمیل به عنوان کارفرما وارد شوید."
+          allowRegister
+          defaultRegisterRole="employer"
+        >
+          {() => (
+            <div className="space-y-4">
+              <div className="text-xs text-[var(--muted)]">
+                مدیریت مراحل متقاضیان ثبت شده در سیستم (یادداشت های کارشناسان برای کارجو قابل مشاهده نیستند).
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                {ATS_STAGES.map((stageName) => {
+                  const items = applications.filter((a) => (a.stage || 'دریافت رزومه') === stageName);
+                  return (
+                    <div key={stageName} className="p-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 min-h-[200px]">
+                      <div className="text-xs font-extrabold flex items-center justify-between">
+                        <span>{stageName}</span>
+                        <span className="px-2 py-0.5 rounded bg-[var(--bg)]">{items.length}</span>
                       </div>
-                    ))
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                      {items.length === 0 ? (
+                        <div className="text-[11px] text-[var(--muted)] py-6 text-center">خالی</div>
+                      ) : (
+                        items.map((app) => (
+                          <div key={app.id} className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-2 text-xs">
+                            <div className="font-bold">{app.fullName}</div>
+                            <div className="text-[11px] text-[var(--muted)]">{app.jobTitle}</div>
+                            <select
+                              value={app.stage || 'دریافت رزومه'}
+                              onChange={(e) => handleStageChange(app.id, e.target.value)}
+                              className="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[11px]"
+                            >
+                              {ATS_STAGES.map((s) => (
+                                <option key={s} value={s}>{s}</option>
+                              ))}
+                            </select>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </AuthGate>
       )}
 
       {/* TAB 3: TALENT POOL */}
       {tab === 'talent' && (
-        <div className="space-y-6">
-          <div className="relative max-w-md">
-            <Search className="w-4 h-4 text-[var(--muted)] absolute right-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={talentQuery}
-              onChange={(e) => setTalentQuery(e.target.value)}
-              placeholder="جست وجو در مهارت یا شهر (مثلا اصفهان، WBS، مالیات)..."
-              className="w-full pr-10 pl-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {filteredCandidates.map((cand) => (
-              <div key={cand.code} className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-bold px-2.5 py-1 rounded bg-[var(--bg)]">{cand.code}</span>
-                  {cand.certified && (
-                    <span className="px-2.5 py-0.5 rounded bg-[var(--primary)]/15 text-[var(--primary)] font-bold">
-                      دارای گواهی معتبر
-                    </span>
-                  )}
-                </div>
-                <h3 className="font-extrabold text-base">{cand.headline}</h3>
-                <div className="text-xs text-[var(--muted)]">{cand.city} • سابقه: {cand.experience}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {cand.skills.map((s) => (
-                    <span key={s} className="px-2 py-0.5 rounded bg-[var(--bg)] text-[11px]">{s}</span>
-                  ))}
-                </div>
-                <div className="pt-2 border-t border-[var(--border)] text-xs text-[var(--muted)]">
-                  {cand.availability} (اطلاعات تماس محرمانه تا تایید کارجو)
-                </div>
+        <AuthGate
+          requiredRoles={['employer', 'admin']}
+          title="ورود یا ثبت نام کارفرما (بانک استعدادها)"
+          subtitle="برای جست وجو در بانک استعدادهای ناشناس، با پیامک (OTP) یا ایمیل به عنوان کارفرما وارد شوید."
+          allowRegister
+          defaultRegisterRole="employer"
+        >
+          {() => (
+            <div className="space-y-6">
+              <div className="relative max-w-md">
+                <Search className="w-4 h-4 text-[var(--muted)] absolute right-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={talentQuery}
+                  onChange={(e) => setTalentQuery(e.target.value)}
+                  placeholder="جست وجو در مهارت یا شهر (مثلا اصفهان، WBS، مالیات)..."
+                  className="w-full pr-10 pl-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-sm"
+                />
               </div>
-            ))}
-          </div>
-        </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {filteredCandidates.map((cand) => (
+                  <div key={cand.code} className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-mono font-bold px-2.5 py-1 rounded bg-[var(--bg)]">{cand.code}</span>
+                      {cand.certified && (
+                        <span className="px-2.5 py-0.5 rounded bg-[var(--primary)]/15 text-[var(--primary)] font-bold">
+                          دارای گواهی معتبر
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-extrabold text-base">{cand.headline}</h3>
+                    <div className="text-xs text-[var(--muted)]">{cand.city} • سابقه: {cand.experience}</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {cand.skills.map((s) => (
+                        <span key={s} className="px-2 py-0.5 rounded bg-[var(--bg)] text-[11px]">{s}</span>
+                      ))}
+                    </div>
+                    <div className="pt-2 border-t border-[var(--border)] text-xs text-[var(--muted)]">
+                      {cand.availability} (اطلاعات تماس محرمانه تا تایید کارجو)
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </AuthGate>
+      )}
+
+      {/* TAB 4: EMPLOYER AUTH */}
+      {tab === 'auth' && (
+        <AuthGate
+          requiredRoles={['employer', 'admin']}
+          title="ثبت نام و ورود کارفرمایان"
+          subtitle="با شماره موبایل (OTP) یا ایمیل سازمانی ثبت نام کنید تا به بورد جذب ATS و بانک استعدادها دسترسی داشته باشید."
+          allowRegister
+          defaultRegisterRole="employer"
+        >
+          {(authUser) => (
+            <div className="max-w-lg mx-auto p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-center space-y-4">
+              <CheckCircle2 className="w-10 h-10 text-[var(--success)] mx-auto" />
+              <h2 className="font-extrabold text-lg">حساب کارفرمایی شما فعال است</h2>
+              <p className="text-xs text-[var(--muted)]">
+                خوش آمدید، {authUser.name} ({authUser.phone || authUser.email})
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setTab('ats')}
+                  className="px-4 py-2 rounded-xl bg-[var(--primary)] text-white text-xs font-bold"
+                >
+                  مشاهده بورد ATS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('talent')}
+                  className="px-4 py-2 rounded-xl border border-[var(--border)] text-xs font-bold"
+                >
+                  جست وجو در بانک استعدادها
+                </button>
+              </div>
+            </div>
+          )}
+        </AuthGate>
       )}
     </div>
   );

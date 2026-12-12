@@ -107,7 +107,7 @@ app.get('/api/bootstrap', (req, res) => {
     siteSettings: db.siteSettings,
     payment: getPaymentConfig(),
     otp: getOtpConfig(),
-    user: user ? { id: user.id, name: user.name, email: user.email, role: user.role } : null,
+    user: user ? { id: user.id, name: user.name, email: user.email, phone: user.phone || '', role: user.role } : null,
     enrolledIds,
     lessonProgress,
   });
@@ -120,17 +120,17 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
   if (!found || !verifyPassword(String(password || ''), found.passwordHash)) {
     return res.status(401).json({ error: 'ایمیل یا رمز عبور نادرست است.' });
   }
-  const token = signToken({ id: found.id, name: found.name, email: found.email, role: found.role });
+  const token = signToken({ id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role });
   res.json({
     token,
-    user: { id: found.id, name: found.name, email: found.email, role: found.role },
+    user: { id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role },
     enrolledIds: db.enrollments[found.id] || [],
     lessonProgress: db.progress[found.id] || {},
   });
 });
 
 app.post('/api/auth/register', (req, res) => {
-  const { name, email, password, role } = req.body || {};
+  const { name, email, password, role, phone } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!name?.trim() || !cleanEmail || String(password || '').length < 6) {
     return res.status(400).json({ error: 'نام، ایمیل معتبر و رمز عبور حداقل ۶ کاراکتری الزامی است.' });
@@ -139,20 +139,21 @@ app.post('/api/auth/register', (req, res) => {
     return res.status(409).json({ error: 'این ایمیل قبلا ثبت شده است.' });
   }
   // Never allow self-registration as admin
-  const safeRole = role === 'instructor' ? 'instructor' : 'student';
+  const safeRole = role === 'instructor' ? 'instructor' : role === 'employer' ? 'employer' : 'student';
   const newUser = {
     id: `u-${Date.now()}`,
     name: name.trim(),
     email: cleanEmail,
+    phone: String(phone || '').trim(),
     role: safeRole,
     passwordHash: hashPassword(String(password)),
   };
   db.users.push(newUser);
   saveDb();
-  const token = signToken({ id: newUser.id, name: newUser.name, email: newUser.email, role: newUser.role });
+  const token = signToken({ id: newUser.id, name: newUser.name, email: newUser.email, phone: newUser.phone, role: newUser.role });
   res.status(201).json({
     token,
-    user: { id: newUser.id, name: newUser.name, email: newUser.email, role: newUser.role },
+    user: { id: newUser.id, name: newUser.name, email: newUser.email, phone: newUser.phone, role: newUser.role },
     enrolledIds: [],
     lessonProgress: {},
   });
@@ -160,7 +161,7 @@ app.post('/api/auth/register', (req, res) => {
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({
-    user: { id: req.user.id, name: req.user.name, email: req.user.email, role: req.user.role },
+    user: { id: req.user.id, name: req.user.name, email: req.user.email, phone: req.user.phone || '', role: req.user.role },
     enrolledIds: db.enrollments[req.user.id] || [],
     lessonProgress: db.progress[req.user.id] || {},
   });
@@ -193,7 +194,7 @@ app.post('/api/auth/otp/verify', authRateLimit, (req, res) => {
 
   let found = db.users.find((u) => u.phone === check.phone);
   if (!found) {
-    const safeRole = role === 'instructor' ? 'instructor' : 'student';
+    const safeRole = role === 'instructor' ? 'instructor' : role === 'employer' ? 'employer' : 'student';
     found = {
       id: `u-${Date.now()}`,
       name: String(name || '').trim() || `کاربر ${check.phone.slice(-4)}`,
@@ -206,10 +207,10 @@ app.post('/api/auth/otp/verify', authRateLimit, (req, res) => {
     saveDb();
   }
 
-  const token = signToken({ id: found.id, name: found.name, email: found.email, role: found.role });
+  const token = signToken({ id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role });
   res.json({
     token,
-    user: { id: found.id, name: found.name, email: found.email, role: found.role },
+    user: { id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role },
     enrolledIds: db.enrollments[found.id] || [],
     lessonProgress: db.progress[found.id] || {},
   });
@@ -587,14 +588,14 @@ app.post('/api/lms/courses/:id/submit-quiz', (req, res) => {
 });
 
 // ==================== V2 ATS KANBAN & TALENT POOL ====================
-app.get('/api/employers/ats', (_req, res) => {
+app.get('/api/employers/ats', requireRole('employer', 'admin'), (_req, res) => {
   res.json({
     applications: db.jobApplications || [],
     talentRequests: db.talentRequests || [],
   });
 });
 
-app.patch('/api/employers/applications/:id/stage', (req, res) => {
+app.patch('/api/employers/applications/:id/stage', requireRole('employer', 'admin'), (req, res) => {
   const idx = (db.jobApplications || []).findIndex((a) => a.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'درخواست یافت نشد.' });
   const { stage, recruiterNote } = req.body || {};
@@ -604,7 +605,7 @@ app.patch('/api/employers/applications/:id/stage', (req, res) => {
   res.json({ application: db.jobApplications[idx] });
 });
 
-app.get('/api/employers/talent-pool', (_req, res) => {
+app.get('/api/employers/talent-pool', requireRole('employer', 'admin'), (_req, res) => {
   res.json({ candidates: db.talentPool || [] });
 });
 

@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
+import { ChevronDown, ChevronUp, ShieldCheck, User } from 'lucide-react';
 import { Link, NavLink } from 'react-router-dom';
+import { useAcademy } from '../context/AcademyContext';
 import { LOCAL_NAV_LINKS } from '../data/academyData';
 
 interface LocalAcademyNavProps {
@@ -15,6 +16,8 @@ export function LocalAcademyNav({
   onCloseLocalMenu,
   localBtnRef,
 }: LocalAcademyNavProps) {
+  const { user } = useAcademy();
+
   return (
     <div className="bg-[var(--navy)] text-white border-b border-white/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -56,7 +59,7 @@ export function LocalAcademyNav({
           ))}
         </nav>
 
-        {/* Primary Action + Verify + Mobile Toggle */}
+        {/* Primary Action + Verify + Auth + Mobile Toggle */}
         <div className="flex items-center gap-2">
           <Link
             to="/verify"
@@ -64,6 +67,14 @@ export function LocalAcademyNav({
           >
             <ShieldCheck className="w-3.5 h-3.5 text-[var(--primary)]" />
             <span>استعلام گواهینامه</span>
+          </Link>
+
+          <Link
+            to="/dashboard"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/20 text-xs font-semibold text-white hover:bg-white/10 transition"
+          >
+            <User className="w-3.5 h-3.5 text-[var(--primary)]" />
+            <span>{user ? user.name : 'ورود / ثبت نام'}</span>
           </Link>
 
           <Link
@@ -108,6 +119,20 @@ export function LocalAcademyNav({
               {link.label}
             </NavLink>
           ))}
+          <Link
+            to="/dashboard"
+            onClick={onCloseLocalMenu}
+            className="block px-3 py-2 rounded-lg text-[var(--primary)] font-bold hover:bg-white/10"
+          >
+            {user ? `حساب کاربری (${user.name})` : 'ورود / ثبت نام کارآموز'}
+          </Link>
+          <Link
+            to="/employers"
+            onClick={onCloseLocalMenu}
+            className="block px-3 py-2 rounded-lg text-slate-200 hover:bg-white/10"
+          >
+            ثبت نام / پنل کارفرمایان
+          </Link>
           <Link
             to="/verify"
             onClick={onCloseLocalMenu}

@@ -1,7 +1,8 @@
 import { CheckCircle2, CreditCard, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
+import { AuthGate } from './AuthGate';
 
 function formatToman(amount: number) {
   return `${amount.toLocaleString('fa-IR')} تومان`;
@@ -9,6 +10,7 @@ function formatToman(amount: number) {
 
 export function CartDrawer() {
   const {
+    user,
     cartOpen,
     setCartOpen,
     cartCourses,
@@ -30,6 +32,13 @@ export function CartDrawer() {
   const [refId, setRefId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (user) {
+      if (!fullName && user.name) setFullName(user.name);
+      if (!phone && user.phone) setPhone(user.phone);
+    }
+  }, [user, fullName, phone]);
 
   if (!cartOpen) return null;
 
@@ -202,6 +211,19 @@ export function CartDrawer() {
                 </div>
               </div>
             </>
+          ) : !user ? (
+            <div className="space-y-4">
+              <AuthGate
+                compact
+                requiredRoles={['student', 'instructor', 'employer', 'admin']}
+                title="ثبت نام یا ورود کارآموز"
+                subtitle="پیش از انتقال به درگاه پرداخت زرین پال، با پیامک (OTP) یا ایمیل وارد شوید تا دوره در حساب شما ثبت شود."
+                allowRegister
+                defaultRegisterRole="student"
+              >
+                {() => null}
+              </AuthGate>
+            </div>
           ) : (
             <form id="checkout-form" onSubmit={handleCheckout} className="space-y-4">
               <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs flex items-center gap-2">
@@ -272,6 +294,14 @@ export function CartDrawer() {
                 className="w-full py-3 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-bold text-sm transition"
               >
                 ادامه ثبت نام و تسویه
+              </button>
+            ) : !user ? (
+              <button
+                type="button"
+                onClick={() => setStep('cart')}
+                className="w-full py-3 rounded-xl border border-[var(--border)] text-xs font-bold"
+              >
+                بازگشت به سبد خرید
               </button>
             ) : (
               <>
