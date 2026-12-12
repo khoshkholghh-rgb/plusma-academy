@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { CartDrawer } from './components/CartDrawer';
 import { CompareModal } from './components/CompareModal';
 import { GlobalFooter } from './components/GlobalFooter';
@@ -7,20 +7,24 @@ import { GlobalHeader } from './components/GlobalHeader';
 import { LocalAcademyNav } from './components/LocalAcademyNav';
 import { PageTransition } from './components/MotionPrimitives';
 import { AcademyProvider } from './context/AcademyContext';
-import { AdminPanelPage } from './pages/AdminPanelPage';
-import { ArticlesPage } from './pages/ArticlesPage';
-import { CalendarPage } from './pages/CalendarPage';
-import { CorporatePage } from './pages/CorporatePage';
-import { CourseDetailPage } from './pages/CourseDetailPage';
-import { CoursesPage } from './pages/CoursesPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { FreeLessonsPage } from './pages/FreeLessonsPage';
-import { HomePage } from './pages/HomePage';
-import { InstructorPortalPage } from './pages/InstructorPortalPage';
-import { InstructorsPage } from './pages/InstructorsPage';
-import { LearningPathsPage } from './pages/LearningPathsPage';
-import { MediaHubPage } from './pages/MediaHubPage';
-import { VerifyCertificatePage } from './pages/VerifyCertificatePage';
+
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const CoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
+const CourseDetailPage = lazy(() => import('./pages/CourseDetailPage').then((m) => ({ default: m.CourseDetailPage })));
+const JobsPage = lazy(() => import('./pages/JobsPage').then((m) => ({ default: m.JobsPage })));
+const ResumeBuilderPage = lazy(() => import('./pages/ResumeBuilderPage').then((m) => ({ default: m.ResumeBuilderPage })));
+const EmployersPage = lazy(() => import('./pages/EmployersPage').then((m) => ({ default: m.EmployersPage })));
+const MediaHubPage = lazy(() => import('./pages/MediaHubPage').then((m) => ({ default: m.MediaHubPage })));
+const ArticlesPage = lazy(() => import('./pages/ArticlesPage').then((m) => ({ default: m.ArticlesPage })));
+const LearningPathsPage = lazy(() => import('./pages/LearningPathsPage').then((m) => ({ default: m.LearningPathsPage })));
+const FreeLessonsPage = lazy(() => import('./pages/FreeLessonsPage').then((m) => ({ default: m.FreeLessonsPage })));
+const CalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
+const InstructorsPage = lazy(() => import('./pages/InstructorsPage').then((m) => ({ default: m.InstructorsPage })));
+const InstructorPortalPage = lazy(() => import('./pages/InstructorPortalPage').then((m) => ({ default: m.InstructorPortalPage })));
+const CorporatePage = lazy(() => import('./pages/CorporatePage').then((m) => ({ default: m.CorporatePage })));
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })));
+const AdminPanelPage = lazy(() => import('./pages/AdminPanelPage').then((m) => ({ default: m.AdminPanelPage })));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -28,6 +32,19 @@ function ScrollToTop() {
     window.scrollTo(0, 0);
   }, [pathname]);
   return null;
+}
+
+function NotFoundPage() {
+  return (
+    <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
+      <div className="text-5xl font-extrabold text-[var(--primary)]">404</div>
+      <h1 className="text-2xl font-extrabold">صفحه مورد نظر یافت نشد</h1>
+      <p className="text-xs text-[var(--muted)]">نشانی وارد شده معتبر نیست یا صفحه منتقل شده است.</p>
+      <Link to="/" className="inline-block px-6 py-3 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
+        بازگشت به خانه آکادمی
+      </Link>
+    </div>
+  );
 }
 
 function AcademyShell() {
@@ -82,24 +99,36 @@ function AcademyShell() {
 
       <main id="main-content" className="flex-1">
         <PageTransition key={pathname}>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/courses" element={<CoursesPage />} />
-            <Route path="/courses/:id" element={<CourseDetailPage />} />
-            <Route path="/media" element={<MediaHubPage />} />
-            <Route path="/articles" element={<ArticlesPage />} />
-            <Route path="/articles/:id" element={<ArticlesPage />} />
-            <Route path="/paths" element={<LearningPathsPage />} />
-            <Route path="/free-lessons" element={<FreeLessonsPage />} />
-            <Route path="/calendar" element={<CalendarPage />} />
-            <Route path="/instructors" element={<InstructorsPage />} />
-            <Route path="/instructor-portal" element={<InstructorPortalPage />} />
-            <Route path="/corporate" element={<CorporatePage />} />
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/verify" element={<VerifyCertificatePage />} />
-            <Route path="/admin" element={<AdminPanelPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <Suspense
+            fallback={
+              <div className="max-w-7xl mx-auto px-4 py-16 text-center text-xs text-[var(--muted)]">
+                در حال بارگذاری...
+              </div>
+            }
+          >
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/courses" element={<CoursesPage />} />
+              <Route path="/courses/:id" element={<CourseDetailPage />} />
+              <Route path="/jobs" element={<JobsPage />} />
+              <Route path="/jobs/:id" element={<JobsPage />} />
+              <Route path="/career/resume" element={<ResumeBuilderPage />} />
+              <Route path="/employers" element={<EmployersPage />} />
+              <Route path="/media" element={<MediaHubPage />} />
+              <Route path="/articles" element={<ArticlesPage />} />
+              <Route path="/articles/:id" element={<ArticlesPage />} />
+              <Route path="/paths" element={<LearningPathsPage />} />
+              <Route path="/free-lessons" element={<FreeLessonsPage />} />
+              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/instructors" element={<InstructorsPage />} />
+              <Route path="/instructor-portal" element={<InstructorPortalPage />} />
+              <Route path="/corporate" element={<CorporatePage />} />
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/verify" element={<VerifyCertificatePage />} />
+              <Route path="/admin" element={<AdminPanelPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Suspense>
         </PageTransition>
       </main>
 

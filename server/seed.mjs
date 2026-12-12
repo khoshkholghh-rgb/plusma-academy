@@ -1,9 +1,10 @@
 import { hashPassword } from './auth.mjs';
 
 export function createInitialDb() {
-  const adminPass = process.env.ACADEMY_ADMIN_PASSWORD || 'PlusmaAdmin@1405';
-  const instPass = process.env.ACADEMY_INSTRUCTOR_PASSWORD || 'PlusmaInst@1405';
-  const stdPass = process.env.ACADEMY_STUDENT_PASSWORD || 'PlusmaStd@1405';
+  const isProd = process.env.NODE_ENV === 'production';
+  const adminPass = process.env.ACADEMY_ADMIN_PASSWORD || (isProd ? '' : 'PlusmaAdmin@1405');
+  const instPass = process.env.ACADEMY_INSTRUCTOR_PASSWORD || (isProd ? '' : 'PlusmaInst@1405');
+  const stdPass = process.env.ACADEMY_STUDENT_PASSWORD || (isProd ? '' : 'PlusmaStd@1405');
 
   return {
     users: [
@@ -431,5 +432,64 @@ export function createInitialDb() {
       'u-std': { 'qc-building-pro': 35 },
     },
     corporateInquiries: [],
+    jobs: [
+      {
+        id: 'job-project-control',
+        title: 'کارشناس کنترل پروژه ساختمانی',
+        company: 'گروه مهندسی و ساخت پلاسما',
+        industry: 'ساختمان و عمرانی',
+        city: 'اصفهان',
+        collaborationType: 'تمام وقت',
+        level: 'میانی',
+        experienceRequired: 'حداقل ۲ سال سابقه مرتبط',
+        salary: 'توافقی + بیمه و پاداش پروژه',
+        requiredSkills: ['WBS', 'کنترل هزینه', 'Excel پیشرفته', 'گزارش دهی'],
+        preferredSkills: ['Primavera P6', 'متره و برآورد'],
+        relatedCourseId: 'metre-estimator',
+        postedAt: '۱۴۰۵/۰۹/۱۰',
+        validThrough: '۱۴۰۵/۱۱/۳۰',
+        status: 'active',
+        desc: 'برنامه ریزی زمان بندی پروژه، تهیه گزارش های پیشرفت فیزیکی و مالی، تحلیل انحرافات و هماهنگی با دفتر فنی کارگاه.',
+      },
+      {
+        id: 'job-contractor-accountant',
+        title: 'کارشناس مالی و حسابداری پیمانکاری',
+        company: 'کارفرمای احرازشده حوزه ساخت (محرمانه)',
+        industry: 'پیمانکاری و مالی',
+        city: 'تهران',
+        collaborationType: 'تمام وقت / ترکیبی',
+        level: 'میانی',
+        experienceRequired: '۳ سال سابقه پیمانکاری',
+        salary: '۲۸ تا ۳۸ میلیون تومان',
+        requiredSkills: ['حسابداری پیمانکاری', 'سامانه مودیان', 'بیمه ماده ۳۸', 'صورت وضعیت'],
+        preferredSkills: ['لایحه نویسی مالیاتی', 'Excel'],
+        relatedCourseId: 'project-finance-expert',
+        postedAt: '۱۴۰۵/۰۹/۰۸',
+        validThrough: '۱۴۰۵/۱۱/۲۰',
+        status: 'active',
+        desc: 'کنترل مالی صورت وضعیت پیمانکاران، پیگیری مفاصاحساب بیمه ماده ۳۸، ارسال صورتحساب سامانه مودیان و گزارش نقدینگی.',
+      },
+      {
+        id: 'job-qc-engineer',
+        title: 'مهندس کنترل کیفیت (QC) کارگاه ساختمانی',
+        company: 'پلاسما مهندسی (Plusma Engineering)',
+        industry: 'ساختمان و کنترل کیفیت',
+        city: 'اصفهان',
+        collaborationType: 'تمام وقت',
+        level: 'کارشناس ارشد',
+        experienceRequired: 'حداقل ۳ سال نظارت یا QC',
+        salary: 'توافقی بر اساس ارزیابی شایستگی',
+        requiredSkills: ['کنترل کیفیت بتن', 'برنامه بازرسی ITP', 'مدیریت NCR', 'مقررات ملی ساختمان'],
+        preferredSkills: ['مستندسازی ادعا', 'گزارش نویسی'],
+        relatedCourseId: 'qc-building-pro',
+        postedAt: '۱۴۰۵/۰۹/۱۲',
+        validThrough: '۱۴۰۵/۱۲/۱۵',
+        status: 'active',
+        desc: 'اجرای چک لیست های بازرسی کیفیت پیش از بتن ریزی، سفت کاری و نازک کاری و ثبت گزارش های عدم انطباق تا رفع ایراد.',
+      },
+    ],
+    jobApplications: [],
+    talentRequests: [],
+    generalRequests: [],
   };
 }

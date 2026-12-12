@@ -1,133 +1,187 @@
-import { Award, BookOpen, CheckCircle2, ShoppingBag } from 'lucide-react';
+import { Award, BookOpen, Briefcase, CheckCircle2, FileText, ShoppingBag, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
-import { COURSES, SAMPLE_CERTIFICATES } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 export function DashboardPage() {
-  const { enrolledIds, lessonProgress, updateCourseProgress, cartCourses, setCartOpen } = useAcademy();
-  const enrolledCourses = COURSES.filter((c) => enrolledIds.includes(c.id));
+  const {
+    courses,
+    enrolledIds,
+    lessonProgress,
+    cartCourses,
+    setCartOpen,
+    resumeData,
+    myApplications,
+    jobs,
+    certificates,
+    user,
+  } = useAcademy();
+
+  usePageMeta({
+    title: 'داشبورد کارآموز و کارجو | پلاسما آکادمی',
+    description: 'پیگیری دوره ها، پیشرفت واقعی، وضعیت رزومه و درخواست های شغلی.',
+    path: '/dashboard',
+    noindex: true,
+  });
+
+  const enrolledCourses = courses.filter((c) => enrolledIds.includes(c.id));
+
+  // Skill gap calculation against first active job
+  const targetJob = jobs[0];
+  const userSkillSet = new Set(resumeData.skills.map((s) => s.toLowerCase()));
+  const missingSkills = targetJob
+    ? targetJob.requiredSkills.filter(
+        (req) => !Array.from(userSkillSet).some((u) => req.toLowerCase().includes(u) || u.includes(req.toLowerCase()))
+      )
+    : [];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
-          <span className="text-xs font-bold text-[var(--primary)]">پنل کارآموز پلاسما آکادمی</span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">مسیر یادگیری و دوره های من</h1>
-          <p className="text-sm text-slate-300">پیگیری پیشرفت دوره ها، سبد ثبت نام و دسترسی سریع به گواهینامه ها.</p>
+          <span className="text-xs font-bold text-[var(--gold)]">داشبورد یکپارچه یادگیری و مسیر شغلی</span>
+          <h1 className="text-2xl sm:text-3xl font-extrabold">
+            {user ? `خوش آمدید، ${user.name}` : 'پنل کارآموز و کارجو'}
+          </h1>
+          <p className="text-sm text-slate-300">پیگیری پیشرفت واقعی دوره ها، رزومه حرفه ای، تحلیل شکاف مهارتی و درخواست های شغلی.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link to="/courses" className="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
-            افزودن دوره جدید
+            کاتالوگ دوره ها
           </Link>
-          <Link to="/verify" className="px-4 py-2.5 rounded-xl border border-white/20 text-xs font-semibold">
-            استعلام گواهینامه
+          <Link to="/career/resume" className="px-4 py-2.5 rounded-xl border border-[var(--gold)]/60 text-[var(--gold)] text-xs font-bold">
+            ویرایش رزومه
           </Link>
         </div>
       </div>
 
-      {/* Enrolled Courses */}
+      {/* Enrolled Courses (from real context, no static COURSES import, no artificial +20% button) */}
       <section className="space-y-4">
         <h2 className="font-extrabold text-xl flex items-center gap-2">
           <BookOpen className="w-5 h-5 text-[var(--primary)]" />
-          <span>دوره های فعال من ({enrolledCourses.length})</span>
+          <span>دوره های من ({enrolledCourses.length})</span>
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {enrolledCourses.map((course) => {
-            const pct = lessonProgress[course.id] ?? 10;
-            return (
-              <div key={course.id} className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-bold text-[var(--primary)]">{course.deptLabel}</span>
-                    <Link to={`/courses/${course.id}`} className="block font-extrabold text-base mt-0.5 hover:text-[var(--primary)]">
-                      {course.title}
-                    </Link>
+        {enrolledCourses.length === 0 ? (
+          <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--muted)]">
+            هنوز در دوره ای ثبت نام نکرده اید. از کاتالوگ دوره ها، دوره متناسب با مسیر خود را انتخاب کنید.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {enrolledCourses.map((course) => {
+              const pct = lessonProgress[course.id] ?? 0;
+              return (
+                <div key={course.id} className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-bold text-[var(--primary)]">{course.deptLabel}</span>
+                      <Link to={`/courses/${course.id}`} className="block font-extrabold text-base mt-0.5 hover:text-[var(--primary)]">
+                        {course.title}
+                      </Link>
+                    </div>
+                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[var(--bg)]">{pct}٪</span>
                   </div>
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-[var(--bg)]">{pct}٪</span>
-                </div>
 
-                <div className="w-full h-2.5 rounded-full bg-[var(--bg)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[var(--primary)] transition-all"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
+                  <div className="w-full h-2.5 rounded-full bg-[var(--bg)] overflow-hidden">
+                    <div className="h-full rounded-full bg-[var(--primary)] transition-all" style={{ width: `${pct}%` }} />
+                  </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[var(--muted)]">{course.duration}</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => updateCourseProgress(course.id, pct + 20)}
-                      className="px-3 py-1.5 rounded-lg bg-[var(--navy)] text-white font-semibold"
-                    >
-                      ثبت پیشرفت (+۲۰٪)
-                    </button>
-                    <Link
-                      to={`/courses/${course.id}`}
-                      className="px-3 py-1.5 rounded-lg border border-[var(--border)] font-semibold"
-                    >
-                      ورود به درس
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[var(--muted)]">{course.duration}</span>
+                    <Link to={`/courses/${course.id}`} className="px-3.5 py-1.5 rounded-lg bg-[var(--navy)] text-white font-semibold">
+                      ادامه یادگیری
                     </Link>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
-      {/* Cart & Certificates */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Career, Skill Gap, Applications & Cart */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Resume & Skill Gap */}
+        <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <h2 className="font-extrabold text-base flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-[var(--gold)]" />
+            <span>تحلیل شکاف شایستگی</span>
+          </h2>
+          {targetJob && (
+            <div className="space-y-2 text-xs">
+              <div className="text-[var(--muted)]">
+                مقایسه مهارت های رزومه شما با <strong className="text-[var(--fg)]">{targetJob.title}</strong>:
+              </div>
+              {missingSkills.length === 0 ? (
+                <div className="text-[var(--success)] font-bold">تمام مهارت های الزامی این شغل در رزومه شما ثبت شده اند.</div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="font-semibold text-[var(--warning)]">مهارت های نیازمند توسعه:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {missingSkills.map((s) => (
+                      <span key={s} className="px-2 py-0.5 rounded bg-[var(--bg)] border border-[var(--border)]">
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <Link to="/career/resume" className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary)] hover:underline">
+            <FileText className="w-3.5 h-3.5" />
+            <span>تکمیل رزومه و مهارت ها ←</span>
+          </Link>
+        </div>
+
+        {/* My Job Applications */}
+        <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <h2 className="font-extrabold text-base flex items-center gap-2">
+            <Briefcase className="w-5 h-5 text-[var(--primary)]" />
+            <span>درخواست های شغلی من ({myApplications.length})</span>
+          </h2>
+          {myApplications.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">هنوز درخواست شغلی ثبت نکرده اید.</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {myApplications.slice(0, 3).map((app) => (
+                <div key={app.trackingCode} className="p-3 rounded-xl bg-[var(--bg)] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold">{app.jobTitle}</div>
+                    <div className="font-mono text-[11px] text-[var(--muted)]">{app.trackingCode}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-[var(--primary)]/15 text-[var(--primary)] font-bold">{app.status}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <Link to="/jobs" className="inline-block text-xs font-bold text-[var(--primary)] hover:underline">
+            مشاهده فرصت های شغلی ←
+          </Link>
+        </div>
+
+        {/* Cart & Certificates */}
         <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-extrabold text-lg flex items-center gap-2">
+            <h2 className="font-extrabold text-base flex items-center gap-2">
               <ShoppingBag className="w-5 h-5 text-[var(--primary)]" />
-              <span>دوره های در انتظار تکمیل ({cartCourses.length})</span>
+              <span>سبد و گواهینامه ها</span>
             </h2>
             {cartCourses.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setCartOpen(true)}
-                className="text-xs font-bold text-[var(--primary)] hover:underline"
-              >
-                باز کردن سبد
+              <button type="button" onClick={() => setCartOpen(true)} className="text-xs font-bold text-[var(--primary)] hover:underline">
+                تکمیل سبد ({cartCourses.length})
               </button>
             )}
           </div>
-          {cartCourses.length === 0 ? (
-            <p className="text-xs text-[var(--muted)]">دوره ای در سبد خرید شما منتظر تسویه نیست.</p>
-          ) : (
-            <ul className="space-y-2 text-xs">
-              {cartCourses.map((c) => (
-                <li key={c.id} className="p-3 rounded-xl bg-[var(--bg)] flex justify-between">
-                  <span className="font-bold">{c.title}</span>
-                  <span className="text-[var(--primary)] font-bold">{c.price}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
-          <h2 className="font-extrabold text-lg flex items-center gap-2">
-            <Award className="w-5 h-5 text-[var(--primary)]" />
-            <span>گواهینامه های نمونه قابل استعلام</span>
-          </h2>
           <div className="space-y-2 text-xs">
-            {SAMPLE_CERTIFICATES.slice(0, 2).map((cert) => (
-              <div key={cert.code} className="p-3 rounded-xl bg-[var(--bg)] flex items-center justify-between gap-2">
-                <div>
-                  <div className="font-bold">{cert.courseTitle}</div>
-                  <div className="text-[var(--muted)] font-mono mt-0.5">{cert.code}</div>
-                </div>
-                <span className="inline-flex items-center gap-1 text-[var(--success)] font-bold">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {cert.status}
-                </span>
-              </div>
-            ))}
+            <div className="flex items-center gap-1.5 text-[var(--muted)]">
+              <Award className="w-4 h-4 text-[var(--gold)]" />
+              <span>تعداد گواهینامه های ثبت شده در سامانه: {certificates.length}</span>
+            </div>
+            <Link to="/verify" className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)] hover:underline">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>استعلام کد گواهینامه</span>
+            </Link>
           </div>
         </div>
       </div>

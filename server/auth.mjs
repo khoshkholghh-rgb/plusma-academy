@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 
-const JWT_SECRET = process.env.ACADEMY_JWT_SECRET || 'plusma-academy-dev-secret-change-in-prod';
+const IS_PROD = process.env.NODE_ENV === 'production';
+const JWT_SECRET = process.env.ACADEMY_JWT_SECRET || (IS_PROD ? '' : 'plusma-academy-dev-only-secret');
+if (IS_PROD && !JWT_SECRET) {
+  throw new Error('ACADEMY_JWT_SECRET is required in production');
+}
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
