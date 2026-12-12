@@ -58,5 +58,5 @@ jobs:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:"
+          rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:/opt/plusma-academy/dist/"
           echo "منتشر شد: $(git rev-parse --short HEAD)"
