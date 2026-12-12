@@ -4,14 +4,13 @@ import { useAcademy } from '../context/AcademyContext';
 import { type CertificateRecord } from '../data/academyData';
 
 export function VerifyCertificatePage() {
-  const { certificates } = useAcademy();
+  const { certificates, verifyCertificateCode } = useAcademy();
   const [code, setCode] = useState('');
   const [result, setResult] = useState<CertificateRecord | 'not-found' | null>(null);
 
-  const handleSearch = (e: FormEvent) => {
+  const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
-    const cleaned = code.trim().toUpperCase();
-    const found = certificates.find((c) => c.code.toUpperCase() === cleaned);
+    const found = await verifyCertificateCode(code);
     setResult(found || 'not-found');
   };
 

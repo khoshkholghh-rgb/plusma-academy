@@ -315,16 +315,16 @@ export function HomePage() {
 
           <MotionCard>
             <Link
-              to="/admin"
+              to="/calendar"
               className="block h-full p-6 rounded-2xl bg-[var(--navy)] text-white border border-[var(--navy)] hover:border-[var(--primary)] transition space-y-3"
             >
               <PlaySquare className="w-8 h-8 text-[var(--primary)]" />
-              <h3 className="font-extrabold text-lg">پنل مدیریت کامل سایت (CMS)</h3>
+              <h3 className="font-extrabold text-lg">تقویم آموزشی و کارگاه ها</h3>
               <p className="text-xs text-slate-300 leading-relaxed">
-                بارگذاری تصاویر، صوت و فیلم، انتشار مقالات و دوره ها، تایید اساتید و مدیریت کامل تنظیمات.
+                مشاهده زمان بندی دوره های حضوری اصفهان، کلاس های برخط و وبینارهای رایگان پیش رو.
               </p>
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)]">
-                ورود به پنل مدیریت <ArrowLeft className="w-3.5 h-3.5" />
+                مشاهده تقویم آموزشی <ArrowLeft className="w-3.5 h-3.5" />
               </span>
             </Link>
           </MotionCard>

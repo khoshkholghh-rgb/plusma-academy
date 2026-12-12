@@ -1,14 +1,28 @@
 import { BookOpen, CheckCircle2, Clock, DollarSign, GraduationCap, PlusCircle, Upload, Video } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { AuthGate } from '../components/AuthGate';
 import { Reveal } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { type Course, type DepartmentId } from '../data/academyData';
 
 export function InstructorPortalPage() {
-  const { courses, addCourse } = useAcademy();
+  return (
+    <AuthGate
+      requiredRoles={['instructor', 'admin']}
+      title="ورود به پورتال اساتید"
+      subtitle="برای بارگذاری دوره های برخط و آفلاین ویدئویی وارد حساب مدرس خود شوید یا ثبت نام کنید."
+      allowRegister
+      defaultRegisterRole="instructor"
+    >
+      {() => <InstructorPortalContent />}
+    </AuthGate>
+  );
+}
 
-  const [instructorName, setInstructorName] = useState('');
+function InstructorPortalContent() {
+  const { courses, addCourse, uploadMediaFile, user } = useAcademy();
+
+  const [instructorName, setInstructorName] = useState(user?.name || '');
   const [title, setTitle] = useState('');
   const [dept, setDept] = useState<Exclude<DepartmentId, 'all'>>('engineering');
   const [deliveryType, setDeliveryType] = useState<'برخط' | 'آفلاین ویدئویی'>('آفلاین ویدئویی');
@@ -26,17 +40,18 @@ export function InstructorPortalPage() {
     general: 'عمومی و دیجیتال',
   };
 
-  const handleCoverUpload = (e: ChangeEvent<HTMLInputElement>) => {
+  const handleCoverUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setCoverPreview(reader.result);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const asset = await uploadMediaFile(file);
+      setCoverPreview(asset.url);
+    } catch {
+      // ignore
+    }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !instructorName.trim() || !desc.trim()) return;
     const numericPrice = Math.max(0, Number(priceNum) || 0);
@@ -80,7 +95,7 @@ export function InstructorPortalPage() {
       salesCount: 0,
     };
 
-    addCourse(newCourse);
+    await addCourse(newCourse);
     setSubmittedMsg(`دوره «${newCourse.title}» با موفقیت ثبت شد و برای تایید نهایی به پنل مدیریت ارسال گردید.`);
     setTitle('');
     setDesc('');
@@ -101,12 +116,6 @@ export function InstructorPortalPage() {
               اساتید و متخصصان می توانند دوره های آنلاین زنده (برخط) یا بسته های ویدئویی ضبط شده (آفلاین) خود را ثبت کرده و پس از تایید آکادمی بفروشند.
             </p>
           </div>
-          <Link
-            to="/admin"
-            className="shrink-0 px-5 py-3 rounded-xl bg-white/10 border border-white/20 text-xs font-bold hover:bg-white/20 transition"
-          >
-            بررسی در پنل مدیریت ←
-          </Link>
         </div>
       </Reveal>
 

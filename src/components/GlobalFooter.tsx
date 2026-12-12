@@ -109,9 +109,9 @@ export function GlobalFooter() {
             </Link>
           </div>
           <div className="space-y-2">
-            <div className="font-bold text-sm text-white mb-2">مدیریت و ضوابط</div>
-            <Link to="/admin" className="block text-[var(--primary)] font-bold hover:underline">
-              پنل مدیریت سایت (CMS)
+            <div className="font-bold text-sm text-white mb-2">شفافیت و ضوابط</div>
+            <Link to="/instructors" className="block text-slate-300 hover:text-[var(--primary)]">
+              تیم مدرسان
             </Link>
             <Link to="/verify" className="block text-slate-300 hover:text-[var(--primary)]">
               استعلام گواهینامه

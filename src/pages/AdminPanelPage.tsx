@@ -9,18 +9,31 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   Plus,
-  RotateCcw,
   Settings,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { AuthGate } from '../components/AuthGate';
 import { useAcademy } from '../context/AcademyContext';
 import { type Course, type DepartmentId } from '../data/academyData';
 
 type AdminTab = 'overview' | 'courses' | 'media' | 'articles' | 'podcasts' | 'settings';
 
 export function AdminPanelPage() {
+  return (
+    <AuthGate
+      requiredRoles={['admin']}
+      title="ورود به پنل مدیریت پلاسما آکادمی"
+      subtitle="این بخش اختصاصی مدیران سیستم است. برای دسترسی با حساب ادمین وارد شوید."
+      allowRegister={false}
+    >
+      {() => <AdminPanelContent />}
+    </AuthGate>
+  );
+}
+
+function AdminPanelContent() {
   const {
     courses,
     addCourse,
@@ -37,7 +50,7 @@ export function AdminPanelPage() {
     toggleArticlePublish,
     deleteArticle,
     mediaAssets,
-    addMediaAsset,
+    uploadMediaFile,
     deleteMediaAsset,
     certificates,
     addCertificate,
@@ -45,8 +58,13 @@ export function AdminPanelPage() {
     updateSiteSettings,
     coupons,
     addCoupon,
-    resetAllCmsData,
+    loadAdminOverview,
+    paymentInfo,
   } = useAcademy();
+
+  useEffect(() => {
+    loadAdminOverview().catch(() => {});
+  }, [loadAdminOverview]);
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [toast, setToast] = useState('');
@@ -140,24 +158,15 @@ export function AdminPanelPage() {
     notify(`دوره «${course.title}» با موفقیت منتشر شد.`);
   };
 
-  const handleMediaUpload = (e: ChangeEvent<HTMLInputElement>, mediaType: 'image' | 'audio' | 'video') => {
+  const handleMediaUpload = async (e: ChangeEvent<HTMLInputElement>, _mediaType: 'image' | 'audio' | 'video') => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        addMediaAsset({
-          id: `media-${Date.now()}`,
-          name: file.name,
-          type: mediaType,
-          url: reader.result,
-          sizeLabel: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-          uploadedAt: 'هم اکنون',
-        });
-        notify(`فایل «${file.name}» در کتابخانه رسانه ذخیره شد.`);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const asset = await uploadMediaFile(file);
+      notify(`فایل «${asset.name}» روی سرور آپلود و در کتابخانه رسانه ذخیره شد.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'خطا در آپلود فایل');
+    }
   };
 
   const handleAddArticle = (e: FormEvent) => {
@@ -255,17 +264,9 @@ export function AdminPanelPage() {
             <Download className="w-4 h-4" />
             <span>خروجی پشتیبان JSON</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              resetAllCmsData();
-              notify('داده های پنل مدیریت به حالت پیش فرض بازنشانی شد.');
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-white/20 text-xs font-semibold hover:bg-white/10"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>بازنشانی</span>
-          </button>
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-white/20 text-xs font-semibold">
+            {paymentInfo.configured ? `درگاه فعال: ${paymentInfo.provider}` : 'درگاه پرداخت: آماده اتصال (Sandbox)'}
+          </span>
         </div>
       </div>
 

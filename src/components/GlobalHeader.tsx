@@ -14,7 +14,7 @@ export function GlobalHeader({
   onToggleMobileMenu,
   globalBtnRef,
 }: GlobalHeaderProps) {
-  const { isDark, toggleTheme, cartIds, setCartOpen } = useAcademy();
+  const { isDark, toggleTheme, cartIds, setCartOpen, user, logout } = useAcademy();
 
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--card)]/95 backdrop-blur">
@@ -103,14 +103,25 @@ export function GlobalHeader({
             <span>پنل کارآموز</span>
           </Link>
 
-          <Link
-            to="/admin"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold hover:border-[var(--primary)] transition"
-            title="پنل مدیریت سایت (CMS)"
-          >
-            <Settings className="w-3.5 h-3.5 text-[var(--primary)]" />
-            <span>مدیریت</span>
-          </Link>
+          {user?.role === 'admin' && (
+            <Link
+              to="/admin"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--primary)]/40 bg-[var(--primary)]/10 text-xs font-bold text-[var(--primary)] transition"
+              title="پنل مدیریت سایت (CMS)"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span>مدیریت</span>
+            </Link>
+          )}
+          {user && (
+            <button
+              type="button"
+              onClick={logout}
+              className="hidden xl:inline-flex px-2.5 py-2 rounded-xl border border-[var(--border)] text-[11px] font-semibold text-[var(--muted)] hover:text-[var(--error)]"
+            >
+              خروج
+            </button>
+          )}
 
           <button
             type="button"

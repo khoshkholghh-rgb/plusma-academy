@@ -1,6 +1,8 @@
 import { Building2, CheckCircle2, Send } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { apiFetch } from '../lib/api';
+
 export function CorporatePage() {
   const [company, setCompany] = useState('');
   const [contactName, setContactName] = useState('');
@@ -11,14 +13,22 @@ export function CorporatePage() {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!company.trim() || !contactName.trim() || !/^09\d{9}$/.test(phone.trim())) {
       setError('نام شرکت، نام رابط و شماره موبایل ۱۱ رقمی معتبر را وارد کنید.');
       return;
     }
     setError('');
-    setSubmitted(true);
+    try {
+      await apiFetch('/api/corporate/inquiries', {
+        method: 'POST',
+        body: JSON.stringify({ company, contactName, phone, teamSize, topic, notes }),
+      });
+      setSubmitted(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ارسال درخواست');
+    }
   };
 
   return (

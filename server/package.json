@@ -1,0 +1,16 @@
+{
+  "name": "plusma-academy-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend API for Plusma Academy (academy.plusmaco.ir): CMS, Media Uploads, Auth, Instructor Portal, Certificates & Payment Gateway Adapter",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "multer": "^2.0.0"
+  }
+}

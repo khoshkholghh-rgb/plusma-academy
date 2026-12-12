@@ -1,4 +1,4 @@
-import { CheckCircle2, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
+import { CheckCircle2, CreditCard, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
@@ -13,11 +13,11 @@ export function CartDrawer() {
     setCartOpen,
     cartCourses,
     removeFromCart,
-    clearCart,
     couponCode,
     discountPercent,
     applyCoupon,
-    enrollInCourses,
+    checkoutOrder,
+    paymentInfo,
   } = useAcademy();
   const navigate = useNavigate();
 
@@ -27,6 +27,8 @@ export function CartDrawer() {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [mode, setMode] = useState<'حضوری' | 'آنلاین'>('حضوری');
+  const [refId, setRefId] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   if (!cartOpen) return null;
@@ -35,22 +37,33 @@ export function CartDrawer() {
   const discountAmount = Math.round((subtotal * discountPercent) / 100);
   const total = subtotal - discountAmount;
 
-  const handleApplyCoupon = (e: FormEvent) => {
+  const handleApplyCoupon = async (e: FormEvent) => {
     e.preventDefault();
-    const res = applyCoupon(couponInput);
+    const res = await applyCoupon(couponInput);
     setCouponMsg({ ok: res.ok, text: res.message });
   };
 
-  const handleCheckout = (e: FormEvent) => {
+  const handleCheckout = async (e: FormEvent) => {
     e.preventDefault();
     if (!fullName.trim() || !/^09\d{9}$/.test(phone.trim())) {
       setError('نام کامل و شماره موبایل ۱۱ رقمی معتبر (شروع با ۰۹) را وارد کنید.');
       return;
     }
     setError('');
-    enrollInCourses(cartCourses.map((c) => c.id));
-    clearCart();
-    setStep('done');
+    setSubmitting(true);
+    try {
+      const result = await checkoutOrder({ fullName, phone, mode });
+      if (result.paymentUrl) {
+        window.location.href = result.paymentUrl;
+        return;
+      }
+      setRefId(result.refId || '');
+      setStep('done');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خطا در ثبت سفارش');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleClose = () => {
@@ -79,7 +92,12 @@ export function CartDrawer() {
           {step === 'done' ? (
             <div className="py-10 text-center space-y-4">
               <CheckCircle2 className="w-14 h-14 text-[var(--success)] mx-auto" />
-              <h3 className="font-bold text-lg">ثبت نام با موفقیت انجام شد</h3>
+              <h3 className="font-bold text-lg">ثبت نام و تایید سفارش انجام شد</h3>
+              {refId && (
+                <div className="text-xs font-mono px-3 py-1.5 rounded-lg bg-[var(--bg)] inline-block">
+                  کد پیگیری: {refId}
+                </div>
+              )}
               <p className="text-sm text-[var(--muted)] leading-relaxed">
                 دوره های انتخابی به پنل کارآموز شما اضافه شدند. همکاران آموزش آکادمی برای هماهنگی نهایی تماس می گیرند.
               </p>
@@ -186,6 +204,15 @@ export function CartDrawer() {
             </>
           ) : (
             <form id="checkout-form" onSubmit={handleCheckout} className="space-y-4">
+              <div className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                <span>
+                  {paymentInfo.configured
+                    ? `درگاه پرداخت فعال (${paymentInfo.provider})`
+                    : 'درگاه پرداخت آماده اتصال (حالت ثبت آزمایشی تا تنظیم مرچنت کد)'}
+                </span>
+              </div>
+
               <div className="text-xs text-[var(--muted)]">
                 مرحله ۲ از ۲ — تکمیل مشخصات ثبت نام ({cartCourses.length} دوره به مبلغ {formatToman(total)})
               </div>
@@ -258,9 +285,10 @@ export function CartDrawer() {
                 <button
                   type="submit"
                   form="checkout-form"
-                  className="flex-1 py-3 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-bold text-sm transition"
+                  disabled={submitting}
+                  className="flex-1 py-3 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-bold text-sm transition disabled:opacity-60"
                 >
-                  تایید نهایی ثبت نام
+                  {submitting ? 'در حال ثبت...' : 'تایید و پرداخت'}
                 </button>
               </>
             )}

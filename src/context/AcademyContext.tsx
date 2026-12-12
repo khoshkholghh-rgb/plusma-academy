@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   COURSES,
   DEFAULT_SITE_SETTINGS,
@@ -15,37 +15,58 @@ import {
   type SiteSettings,
   type VideoLesson,
 } from '../data/academyData';
+import { apiFetch, getAuthToken, setAuthToken } from '../lib/api';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'admin' | 'instructor' | 'student';
+}
+
+export interface PaymentInfo {
+  provider: string;
+  configured: boolean;
+}
 
 interface AcademyContextValue {
   isDark: boolean;
   toggleTheme: () => void;
+  apiOnline: boolean;
+  paymentInfo: PaymentInfo;
+  // Auth
+  user: AuthUser | null;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  register: (name: string, email: string, password: string, role?: 'student' | 'instructor') => Promise<AuthUser>;
+  logout: () => void;
   // CMS collections
   courses: Course[];
   publishedCourses: Course[];
-  addCourse: (course: Course) => void;
-  updateCourseStatus: (id: string, status: 'published' | 'pending') => void;
-  deleteCourse: (id: string) => void;
+  addCourse: (course: Course) => Promise<void>;
+  updateCourseStatus: (id: string, status: 'published' | 'pending') => Promise<void>;
+  deleteCourse: (id: string) => Promise<void>;
   podcasts: PodcastEpisode[];
-  addPodcast: (ep: PodcastEpisode) => void;
-  deletePodcast: (id: string) => void;
+  addPodcast: (ep: PodcastEpisode) => Promise<void>;
+  deletePodcast: (id: string) => Promise<void>;
   videos: VideoLesson[];
-  addVideo: (vid: VideoLesson) => void;
-  deleteVideo: (id: string) => void;
+  addVideo: (vid: VideoLesson) => Promise<void>;
+  deleteVideo: (id: string) => Promise<void>;
   articles: ArticleItem[];
   publishedArticles: ArticleItem[];
-  addArticle: (art: ArticleItem) => void;
-  toggleArticlePublish: (id: string) => void;
-  deleteArticle: (id: string) => void;
+  addArticle: (art: ArticleItem) => Promise<void>;
+  toggleArticlePublish: (id: string) => Promise<void>;
+  deleteArticle: (id: string) => Promise<void>;
   mediaAssets: MediaAsset[];
-  addMediaAsset: (asset: MediaAsset) => void;
-  deleteMediaAsset: (id: string) => void;
+  uploadMediaFile: (file: File) => Promise<MediaAsset>;
+  deleteMediaAsset: (id: string) => Promise<void>;
   certificates: CertificateRecord[];
-  addCertificate: (cert: CertificateRecord) => void;
+  addCertificate: (cert: CertificateRecord) => Promise<void>;
+  verifyCertificateCode: (code: string) => Promise<CertificateRecord | null>;
   siteSettings: SiteSettings;
-  updateSiteSettings: (next: SiteSettings) => void;
+  updateSiteSettings: (next: SiteSettings) => Promise<void>;
   coupons: Record<string, number>;
-  addCoupon: (code: string, pct: number) => void;
-  resetAllCmsData: () => void;
+  addCoupon: (code: string, pct: number) => Promise<void>;
+  loadAdminOverview: () => Promise<void>;
   // Cart & Compare & Student
   cartIds: string[];
   cartCourses: Course[];
@@ -54,15 +75,19 @@ interface AcademyContextValue {
   clearCart: () => void;
   couponCode: string;
   discountPercent: number;
-  applyCoupon: (code: string) => { ok: boolean; message: string };
+  applyCoupon: (code: string) => Promise<{ ok: boolean; message: string }>;
+  checkoutOrder: (payload: { fullName: string; phone: string; mode: string }) => Promise<{
+    paymentUrl: string | null;
+    isSandbox: boolean;
+    refId?: string;
+  }>;
   compareIds: string[];
   compareCourses: Course[];
   toggleCompare: (id: string) => void;
   clearCompare: () => void;
   enrolledIds: string[];
-  enrollInCourses: (ids: string[]) => void;
   lessonProgress: Record<string, number>;
-  updateCourseProgress: (id: string, percent: number) => void;
+  updateCourseProgress: (id: string, percent: number) => Promise<void>;
   cartOpen: boolean;
   setCartOpen: (v: boolean) => void;
   compareOpen: boolean;
@@ -70,15 +95,6 @@ interface AcademyContextValue {
 }
 
 const AcademyContext = createContext<AcademyContextValue | null>(null);
-
-function loadStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -89,34 +105,75 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     }
   });
 
-  const [courses, setCourses] = useState<Course[]>(() => loadStorage('pa_cms_courses_v2', COURSES));
-  const [podcasts, setPodcasts] = useState<PodcastEpisode[]>(() => loadStorage('pa_cms_podcasts_v2', INITIAL_PODCASTS));
-  const [videos, setVideos] = useState<VideoLesson[]>(() => loadStorage('pa_cms_videos_v2', INITIAL_VIDEOS));
-  const [articles, setArticles] = useState<ArticleItem[]>(() => loadStorage('pa_cms_articles_v2', INITIAL_ARTICLES));
-  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(() => loadStorage('pa_cms_media_v2', INITIAL_MEDIA_ASSETS));
-  const [certificates, setCertificates] = useState<CertificateRecord[]>(() =>
-    loadStorage('pa_cms_certs_v2', SAMPLE_CERTIFICATES)
-  );
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() =>
-    loadStorage('pa_cms_settings_v2', DEFAULT_SITE_SETTINGS)
-  );
-  const [coupons, setCoupons] = useState<Record<string, number>>(() =>
-    loadStorage('pa_cms_coupons_v2', { PLUSMA15: 15, ACADEMY10: 10, TEAM20: 20 })
-  );
+  const [apiOnline, setApiOnline] = useState(false);
+  const [paymentInfo, setPaymentInfo] = useState<PaymentInfo>({ provider: 'mock', configured: false });
+  const [user, setUser] = useState<AuthUser | null>(null);
 
-  const [cartIds, setCartIds] = useState<string[]>(() => loadStorage('plusma_academy_cart', []));
+  const [courses, setCourses] = useState<Course[]>(COURSES);
+  const [podcasts, setPodcasts] = useState<PodcastEpisode[]>(INITIAL_PODCASTS);
+  const [videos, setVideos] = useState<VideoLesson[]>(INITIAL_VIDEOS);
+  const [articles, setArticles] = useState<ArticleItem[]>(INITIAL_ARTICLES);
+  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(INITIAL_MEDIA_ASSETS);
+  const [certificates, setCertificates] = useState<CertificateRecord[]>(SAMPLE_CERTIFICATES);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [coupons, setCoupons] = useState<Record<string, number>>({
+    PLUSMA15: 15,
+    ACADEMY10: 10,
+    TEAM20: 20,
+  });
+
+  const [cartIds, setCartIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('plusma_academy_cart');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [enrolledIds, setEnrolledIds] = useState<string[]>(() =>
-    loadStorage('plusma_academy_enrolled', ['qc-building-pro'])
-  );
-  const [lessonProgress, setLessonProgress] = useState<Record<string, number>>(() =>
-    loadStorage('plusma_academy_progress', { 'qc-building-pro': 35 })
-  );
+  const [enrolledIds, setEnrolledIds] = useState<string[]>(['qc-building-pro']);
+  const [lessonProgress, setLessonProgress] = useState<Record<string, number>>({ 'qc-building-pro': 35 });
 
   const [couponCode, setCouponCode] = useState('');
   const [discountPercent, setDiscountPercent] = useState(0);
   const [cartOpen, setCartOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
+
+  // Bootstrap from backend API
+  const bootstrap = useCallback(async () => {
+    try {
+      const data = await apiFetch<{
+        courses: Course[];
+        podcasts: PodcastEpisode[];
+        videos: VideoLesson[];
+        articles: ArticleItem[];
+        siteSettings: SiteSettings;
+        payment: PaymentInfo;
+        user: AuthUser | null;
+        enrolledIds: string[];
+        lessonProgress: Record<string, number>;
+      }>('/api/bootstrap');
+
+      setApiOnline(true);
+      setCourses(data.courses);
+      setPodcasts(data.podcasts);
+      setVideos(data.videos);
+      setArticles(data.articles);
+      setSiteSettings(data.siteSettings);
+      setPaymentInfo(data.payment);
+      if (data.user) {
+        setUser(data.user);
+        if (data.enrolledIds?.length) setEnrolledIds(data.enrolledIds);
+        if (data.lessonProgress) setLessonProgress(data.lessonProgress);
+      }
+    } catch {
+      setApiOnline(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    bootstrap();
+  }, [bootstrap]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -131,73 +188,198 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem('pa_cms_courses_v2', JSON.stringify(courses));
-      localStorage.setItem('pa_cms_podcasts_v2', JSON.stringify(podcasts));
-      localStorage.setItem('pa_cms_videos_v2', JSON.stringify(videos));
-      localStorage.setItem('pa_cms_articles_v2', JSON.stringify(articles));
-      localStorage.setItem('pa_cms_media_v2', JSON.stringify(mediaAssets));
-      localStorage.setItem('pa_cms_certs_v2', JSON.stringify(certificates));
-      localStorage.setItem('pa_cms_settings_v2', JSON.stringify(siteSettings));
-      localStorage.setItem('pa_cms_coupons_v2', JSON.stringify(coupons));
       localStorage.setItem('plusma_academy_cart', JSON.stringify(cartIds));
-      localStorage.setItem('plusma_academy_enrolled', JSON.stringify(enrolledIds));
-      localStorage.setItem('plusma_academy_progress', JSON.stringify(lessonProgress));
     } catch {
-      // ignore quota errors
+      // ignore
     }
-  }, [
-    courses,
-    podcasts,
-    videos,
-    articles,
-    mediaAssets,
-    certificates,
-    siteSettings,
-    coupons,
-    cartIds,
-    enrolledIds,
-    lessonProgress,
-  ]);
+  }, [cartIds]);
 
   const toggleTheme = () => setIsDark((v) => !v);
 
-  // CMS Actions
-  const addCourse = (course: Course) => setCourses((prev) => [course, ...prev]);
-  const updateCourseStatus = (id: string, status: 'published' | 'pending') =>
-    setCourses((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c)));
-  const deleteCourse = (id: string) => setCourses((prev) => prev.filter((c) => c.id !== id));
-
-  const addPodcast = (ep: PodcastEpisode) => setPodcasts((prev) => [ep, ...prev]);
-  const deletePodcast = (id: string) => setPodcasts((prev) => prev.filter((p) => p.id !== id));
-
-  const addVideo = (vid: VideoLesson) => setVideos((prev) => [vid, ...prev]);
-  const deleteVideo = (id: string) => setVideos((prev) => prev.filter((v) => v.id !== id));
-
-  const addArticle = (art: ArticleItem) => setArticles((prev) => [art, ...prev]);
-  const toggleArticlePublish = (id: string) =>
-    setArticles((prev) => prev.map((a) => (a.id === id ? { ...a, published: !a.published } : a)));
-  const deleteArticle = (id: string) => setArticles((prev) => prev.filter((a) => a.id !== id));
-
-  const addMediaAsset = (asset: MediaAsset) => setMediaAssets((prev) => [asset, ...prev]);
-  const deleteMediaAsset = (id: string) => setMediaAssets((prev) => prev.filter((m) => m.id !== id));
-
-  const addCertificate = (cert: CertificateRecord) => setCertificates((prev) => [cert, ...prev]);
-  const updateSiteSettings = (next: SiteSettings) => setSiteSettings(next);
-  const addCoupon = (code: string, pct: number) =>
-    setCoupons((prev) => ({ ...prev, [code.trim().toUpperCase()]: pct }));
-
-  const resetAllCmsData = () => {
-    setCourses(COURSES);
-    setPodcasts(INITIAL_PODCASTS);
-    setVideos(INITIAL_VIDEOS);
-    setArticles(INITIAL_ARTICLES);
-    setMediaAssets(INITIAL_MEDIA_ASSETS);
-    setCertificates(SAMPLE_CERTIFICATES);
-    setSiteSettings(DEFAULT_SITE_SETTINGS);
-    setCoupons({ PLUSMA15: 15, ACADEMY10: 10, TEAM20: 20 });
+  // Auth
+  const login = async (email: string, password: string) => {
+    const res = await apiFetch<{
+      token: string;
+      user: AuthUser;
+      enrolledIds: string[];
+      lessonProgress: Record<string, number>;
+    }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    setAuthToken(res.token);
+    setUser(res.user);
+    if (res.enrolledIds) setEnrolledIds(res.enrolledIds);
+    if (res.lessonProgress) setLessonProgress(res.lessonProgress);
+    return res.user;
   };
 
-  // Cart & Student Actions
+  const register = async (name: string, email: string, password: string, role: 'student' | 'instructor' = 'student') => {
+    const res = await apiFetch<{
+      token: string;
+      user: AuthUser;
+    }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name, email, password, role }),
+    });
+    setAuthToken(res.token);
+    setUser(res.user);
+    return res.user;
+  };
+
+  const logout = () => {
+    setAuthToken(null);
+    setUser(null);
+  };
+
+  // Admin Overview loader
+  const loadAdminOverview = useCallback(async () => {
+    if (!getAuthToken()) return;
+    const data = await apiFetch<{
+      courses: Course[];
+      articles: ArticleItem[];
+      podcasts: PodcastEpisode[];
+      videos: VideoLesson[];
+      mediaAssets: MediaAsset[];
+      certificates: CertificateRecord[];
+      coupons: Record<string, number>;
+      siteSettings: SiteSettings;
+      payment: PaymentInfo;
+    }>('/api/admin/overview');
+    setCourses(data.courses);
+    setArticles(data.articles);
+    setPodcasts(data.podcasts);
+    setVideos(data.videos);
+    setMediaAssets(data.mediaAssets);
+    setCertificates(data.certificates);
+    setCoupons(data.coupons);
+    setSiteSettings(data.siteSettings);
+    setPaymentInfo(data.payment);
+  }, []);
+
+  // CMS Mutations
+  const addCourse = async (course: Course) => {
+    const res = await apiFetch<{ course: Course }>('/api/courses', {
+      method: 'POST',
+      body: JSON.stringify(course),
+    });
+    setCourses((prev) => [res.course, ...prev]);
+  };
+
+  const updateCourseStatus = async (id: string, status: 'published' | 'pending') => {
+    const res = await apiFetch<{ course: Course }>(`/api/courses/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    setCourses((prev) => prev.map((c) => (c.id === id ? res.course : c)));
+  };
+
+  const deleteCourse = async (id: string) => {
+    await apiFetch(`/api/courses/${id}`, { method: 'DELETE' });
+    setCourses((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const addPodcast = async (ep: PodcastEpisode) => {
+    const res = await apiFetch<{ podcast: PodcastEpisode }>('/api/podcasts', {
+      method: 'POST',
+      body: JSON.stringify(ep),
+    });
+    setPodcasts((prev) => [res.podcast, ...prev]);
+  };
+
+  const deletePodcast = async (id: string) => {
+    await apiFetch(`/api/podcasts/${id}`, { method: 'DELETE' });
+    setPodcasts((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const addVideo = async (vid: VideoLesson) => {
+    const res = await apiFetch<{ video: VideoLesson }>('/api/videos', {
+      method: 'POST',
+      body: JSON.stringify(vid),
+    });
+    setVideos((prev) => [res.video, ...prev]);
+  };
+
+  const deleteVideo = async (id: string) => {
+    await apiFetch(`/api/videos/${id}`, { method: 'DELETE' });
+    setVideos((prev) => prev.filter((v) => v.id !== id));
+  };
+
+  const addArticle = async (art: ArticleItem) => {
+    const res = await apiFetch<{ article: ArticleItem }>('/api/articles', {
+      method: 'POST',
+      body: JSON.stringify(art),
+    });
+    setArticles((prev) => [res.article, ...prev]);
+  };
+
+  const toggleArticlePublish = async (id: string) => {
+    const target = articles.find((a) => a.id === id);
+    if (!target) return;
+    const res = await apiFetch<{ article: ArticleItem }>(`/api/articles/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ published: !target.published }),
+    });
+    setArticles((prev) => prev.map((a) => (a.id === id ? res.article : a)));
+  };
+
+  const deleteArticle = async (id: string) => {
+    await apiFetch(`/api/articles/${id}`, { method: 'DELETE' });
+    setArticles((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const uploadMediaFile = async (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await apiFetch<{ asset: MediaAsset }>('/api/media/upload', {
+      method: 'POST',
+      body: form,
+    });
+    setMediaAssets((prev) => [res.asset, ...prev]);
+    return res.asset;
+  };
+
+  const deleteMediaAsset = async (id: string) => {
+    await apiFetch(`/api/media/${id}`, { method: 'DELETE' });
+    setMediaAssets((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  const addCertificate = async (cert: CertificateRecord) => {
+    const res = await apiFetch<{ certificate: CertificateRecord }>('/api/certificates', {
+      method: 'POST',
+      body: JSON.stringify(cert),
+    });
+    setCertificates((prev) => [res.certificate, ...prev]);
+  };
+
+  const verifyCertificateCode = async (code: string): Promise<CertificateRecord | null> => {
+    try {
+      const res = await apiFetch<{ certificate: CertificateRecord }>(
+        `/api/certificates/verify/${encodeURIComponent(code.trim().toUpperCase())}`
+      );
+      return res.certificate;
+    } catch {
+      return certificates.find((c) => c.code.toUpperCase() === code.trim().toUpperCase()) || null;
+    }
+  };
+
+  const updateSiteSettings = async (next: SiteSettings) => {
+    const res = await apiFetch<{ siteSettings: SiteSettings }>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(next),
+    });
+    setSiteSettings(res.siteSettings);
+  };
+
+  const addCoupon = async (code: string, pct: number) => {
+    const res = await apiFetch<{ coupons: Record<string, number> }>('/api/coupons', {
+      method: 'POST',
+      body: JSON.stringify({ code, percent: pct }),
+    });
+    setCoupons(res.coupons);
+  };
+
+  // Cart & Payment Checkout
   const addToCart = (id: string) => {
     setCartIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
     setCartOpen(true);
@@ -209,20 +391,66 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     setDiscountPercent(0);
   };
 
-  const applyCoupon = (raw: string) => {
+  const applyCoupon = async (raw: string) => {
     const code = raw.trim().toUpperCase();
     if (!code) {
       setCouponCode('');
       setDiscountPercent(0);
       return { ok: false, message: 'کد تخفیف را وارد کنید.' };
     }
-    const pct = coupons[code];
-    if (!pct) {
-      return { ok: false, message: 'کد تخفیف معتبر نیست. (نمونه فعال: PLUSMA15)' };
+    try {
+      const res = await apiFetch<{ ok: boolean; code: string; discountPercent: number; message: string }>(
+        '/api/coupons/validate',
+        {
+          method: 'POST',
+          body: JSON.stringify({ code }),
+        }
+      );
+      setCouponCode(res.code);
+      setDiscountPercent(res.discountPercent);
+      return { ok: true, message: res.message };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'کد تخفیف معتبر نیست.' };
     }
-    setCouponCode(code);
-    setDiscountPercent(pct);
-    return { ok: true, message: `تخفیف ${pct} درصدی با موفقیت اعمال شد.` };
+  };
+
+  const checkoutOrder = async (payload: { fullName: string; phone: string; mode: string }) => {
+    const res = await apiFetch<{
+      order: { id: string; authority: string };
+      paymentUrl: string | null;
+      isSandbox: boolean;
+    }>('/api/payments/checkout', {
+      method: 'POST',
+      body: JSON.stringify({
+        courseIds: cartIds,
+        couponCode,
+        ...payload,
+      }),
+    });
+
+    if (res.paymentUrl) {
+      return { paymentUrl: res.paymentUrl, isSandbox: false };
+    }
+
+    // Sandbox verification
+    const verify = await apiFetch<{ verified: boolean; refId: string }>('/api/payments/verify', {
+      method: 'POST',
+      body: JSON.stringify({ orderId: res.order.id, authority: res.order.authority }),
+    });
+
+    if (verify.verified) {
+      setEnrolledIds((prev) => Array.from(new Set([...prev, ...cartIds])));
+      setLessonProgress((prev) => {
+        const next = { ...prev };
+        cartIds.forEach((id) => {
+          if (next[id] === undefined) next[id] = 10;
+        });
+        return next;
+      });
+      clearCart();
+    }
+
+    return { paymentUrl: null, isSandbox: true, refId: verify.refId };
   };
 
   const toggleCompare = (id: string) => {
@@ -234,46 +462,33 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   };
   const clearCompare = () => setCompareIds([]);
 
-  const enrollInCourses = (ids: string[]) => {
-    setEnrolledIds((prev) => Array.from(new Set([...prev, ...ids])));
-    setLessonProgress((prev) => {
-      const next = { ...prev };
-      ids.forEach((id) => {
-        if (next[id] === undefined) next[id] = 10;
-      });
-      return next;
-    });
+  const updateCourseProgress = async (id: string, percent: number) => {
+    const clamped = Math.min(100, Math.max(0, percent));
+    setLessonProgress((prev) => ({ ...prev, [id]: clamped }));
+    if (getAuthToken()) {
+      await apiFetch('/api/student/progress', {
+        method: 'POST',
+        body: JSON.stringify({ courseId: id, percent: clamped }),
+      }).catch(() => {});
+    }
   };
 
-  const updateCourseProgress = (id: string, percent: number) => {
-    setLessonProgress((prev) => ({ ...prev, [id]: Math.min(100, Math.max(0, percent)) }));
-  };
-
-  const publishedCourses = useMemo(
-    () => courses.filter((c) => c.status !== 'pending'),
-    [courses]
-  );
-
-  const publishedArticles = useMemo(
-    () => articles.filter((a) => a.published),
-    [articles]
-  );
-
-  const cartCourses = useMemo(
-    () => courses.filter((c) => cartIds.includes(c.id)),
-    [courses, cartIds]
-  );
-
-  const compareCourses = useMemo(
-    () => courses.filter((c) => compareIds.includes(c.id)),
-    [courses, compareIds]
-  );
+  const publishedCourses = useMemo(() => courses.filter((c) => c.status !== 'pending'), [courses]);
+  const publishedArticles = useMemo(() => articles.filter((a) => a.published), [articles]);
+  const cartCourses = useMemo(() => courses.filter((c) => cartIds.includes(c.id)), [courses, cartIds]);
+  const compareCourses = useMemo(() => courses.filter((c) => compareIds.includes(c.id)), [courses, compareIds]);
 
   return (
     <AcademyContext.Provider
       value={{
         isDark,
         toggleTheme,
+        apiOnline,
+        paymentInfo,
+        user,
+        login,
+        register,
+        logout,
         courses,
         publishedCourses,
         addCourse,
@@ -291,15 +506,16 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         toggleArticlePublish,
         deleteArticle,
         mediaAssets,
-        addMediaAsset,
+        uploadMediaFile,
         deleteMediaAsset,
         certificates,
         addCertificate,
+        verifyCertificateCode,
         siteSettings,
         updateSiteSettings,
         coupons,
         addCoupon,
-        resetAllCmsData,
+        loadAdminOverview,
         cartIds,
         cartCourses,
         addToCart,
@@ -308,12 +524,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         couponCode,
         discountPercent,
         applyCoupon,
+        checkoutOrder,
         compareIds,
         compareCourses,
         toggleCompare,
         clearCompare,
         enrolledIds,
-        enrollInCourses,
         lessonProgress,
         updateCourseProgress,
         cartOpen,

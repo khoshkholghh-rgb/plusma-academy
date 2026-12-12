@@ -1,0 +1,76 @@
+import crypto from 'node:crypto';
+
+const JWT_SECRET = process.env.ACADEMY_JWT_SECRET || 'plusma-academy-dev-secret-change-in-prod';
+
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+export function verifyPassword(password, stored) {
+  const [salt, original] = String(stored || '').split(':');
+  if (!salt || !original) return false;
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(original, 'hex'));
+}
+
+function base64url(input) {
+  return Buffer.from(input).toString('base64url');
+}
+
+export function signToken(payload, expiresInSec = 60 * 60 * 24 * 7) {
+  const header = base64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = base64url(
+    JSON.stringify({
+      ...payload,
+      exp: Math.floor(Date.now() / 1000) + expiresInSec,
+    })
+  );
+  const sig = crypto.createHmac('sha256', JWT_SECRET).update(`${header}.${body}`).digest('base64url');
+  return `${header}.${body}.${sig}`;
+}
+
+export function verifyToken(token) {
+  try {
+    const parts = String(token || '').split('.');
+    if (parts.length !== 3) return null;
+    const [header, body, sig] = parts;
+    const expected = crypto.createHmac('sha256', JWT_SECRET).update(`${header}.${body}`).digest('base64url');
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export function extractAuthUser(req) {
+  const auth = req.headers.authorization || '';
+  if (!auth.startsWith('Bearer ')) return null;
+  return verifyToken(auth.slice(7).trim());
+}
+
+export function requireAuth(req, res, next) {
+  const user = extractAuthUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'احراز هویت الزامی است. لطفا وارد حساب کاربری شوید.' });
+  }
+  req.user = user;
+  next();
+}
+
+export function requireRole(...roles) {
+  return (req, res, next) => {
+    const user = extractAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'احراز هویت الزامی است.' });
+    }
+    if (!roles.includes(user.role)) {
+      return res.status(403).json({ error: 'شما مجوز دسترسی به این بخش را ندارید.' });
+    }
+    req.user = user;
+    next();
+  };
+}

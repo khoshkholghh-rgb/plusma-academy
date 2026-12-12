@@ -29,11 +29,15 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: نصب وابستگی‌ها
+      - name: نصب وابستگی‌های فرانت‌اند
         run: npm ci
 
       - name: بررسی تایپ و ساخت نسخه تولید
         run: npx tsc --noEmit && npm run build
+
+      - name: آزمون‌های سرویس بک‌اند
+        working-directory: server
+        run: npm ci && npm test
 
       - name: آماده‌سازی اتصال به سرور
         id: ssh
@@ -43,7 +47,7 @@ jobs:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           if [ -z "$KEY" ] || [ -z "$KNOWN" ] || [ -z "$HOST" ]; then
-            echo "::warning::کلیدهای انتشار (ACADEMY_DEPLOY_KEY, ACADEMY_DEPLOY_KNOWN_HOSTS, ACADEMY_DEPLOY_HOST) تنظیم نشده؛ سایت ساخته شد ولی روی سرور منتشر نشد."
+            echo "::warning::کلیدهای انتشار تنظیم نشده؛ سایت ساخته شد ولی روی سرور منتشر نشد."
             echo "ready=0" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -52,11 +56,12 @@ jobs:
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
           echo "ready=1" >> "$GITHUB_OUTPUT"
 
-      - name: انتشار روی سرور
+      - name: انتشار فرانت‌اند و کد بک‌اند روی سرور
         if: steps.ssh.outputs.ready == '1' && !inputs.dry_run
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
           rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:/opt/plusma-academy/dist/"
+          rsync -rlptc --chmod=D755,F644 --exclude 'node_modules' --exclude 'data' -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
           echo "منتشر شد: $(git rev-parse --short HEAD)"
