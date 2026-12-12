@@ -60,7 +60,7 @@ export function HomePage() {
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[var(--gold)] tracking-wide">
               <span>پلاسما آکادمی • Plusma Academy</span>
               <span>•</span>
-              <span className="text-emerald-300">از یادگیری تا کار</span>
+              <span className="text-slate-200">از یادگیری تا کار</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-extrabold leading-[1.22]">

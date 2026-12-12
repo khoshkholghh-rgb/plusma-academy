@@ -175,7 +175,7 @@ export function ResumeBuilderPage() {
           <div className="border-b border-slate-200 pb-4 flex items-start justify-between gap-4">
             <div>
               <h2 className="text-2xl font-extrabold">{resumeData.fullName || 'نام و نام خانوادگی شما'}</h2>
-              <div className="text-sm font-bold text-[#17665A] mt-0.5">{resumeData.headline || 'عنوان حرفه ای'}</div>
+              <div className="text-sm font-bold text-[#F7931E] mt-0.5">{resumeData.headline || 'عنوان حرفه ای'}</div>
             </div>
             <div className="text-xs text-slate-600 text-left space-y-0.5" dir="ltr">
               <div>{resumeData.phone || '09xx-xxx-xxxx'}</div>
@@ -185,27 +185,27 @@ export function ResumeBuilderPage() {
 
           {resumeData.summary && (
             <div className="space-y-1">
-              <div className="text-xs font-extrabold uppercase text-[#17665A]">خلاصه حرفه ای</div>
+              <div className="text-xs font-extrabold uppercase text-[#F7931E]">خلاصه حرفه ای</div>
               <p className="text-xs leading-relaxed text-slate-700">{resumeData.summary}</p>
             </div>
           )}
 
           {resumeData.experience && (
             <div className="space-y-1">
-              <div className="text-xs font-extrabold text-[#17665A]">سوابق کاری</div>
+              <div className="text-xs font-extrabold text-[#F7931E]">سوابق کاری</div>
               <p className="text-xs leading-relaxed text-slate-700 whitespace-pre-line">{resumeData.experience}</p>
             </div>
           )}
 
           {resumeData.education && (
             <div className="space-y-1">
-              <div className="text-xs font-extrabold text-[#17665A]">تحصیلات</div>
+              <div className="text-xs font-extrabold text-[#F7931E]">تحصیلات</div>
               <p className="text-xs leading-relaxed text-slate-700 whitespace-pre-line">{resumeData.education}</p>
             </div>
           )}
 
           <div className="space-y-1.5">
-            <div className="text-xs font-extrabold text-[#17665A]">مهارت ها</div>
+            <div className="text-xs font-extrabold text-[#F7931E]">مهارت ها</div>
             <div className="flex flex-wrap gap-1.5">
               {resumeData.skills.map((s) => (
                 <span key={s} className="px-2.5 py-1 rounded bg-slate-100 text-xs font-semibold">{s}</span>
@@ -215,11 +215,11 @@ export function ResumeBuilderPage() {
 
           {(enrolledTitles.length > 0 || certificates.length > 0) && (
             <div className="space-y-1.5 pt-2 border-t border-slate-200">
-              <div className="text-xs font-extrabold text-[#17665A]">دوره ها و مدارک پلاسما آکادمی</div>
+              <div className="text-xs font-extrabold text-[#F7931E]">دوره ها و مدارک پلاسما آکادمی</div>
               <ul className="space-y-1 text-xs text-slate-700">
                 {enrolledTitles.map((t) => (
                   <li key={t} className="flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#17665A]" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#F7931E]" />
                     <span>{t}</span>
                   </li>
                 ))}
