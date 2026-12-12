@@ -6,7 +6,28 @@ export function GlobalFooter() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 md:grid-cols-12 gap-8 text-sm">
         {/* Parent Brand Links */}
         <div className="md:col-span-4 space-y-3">
-          <div className="font-bold text-base">اکوسیستم پلاسما</div>
+          <div className="flex items-center gap-3">
+            <picture className="block dark:hidden">
+              <source type="image/webp" srcSet="/img/logo-plusma.webp" />
+              <img
+                src="/img/logo-plusma.png"
+                alt="پلاسما"
+                width={945}
+                height={328}
+                className="h-8 w-auto object-contain"
+              />
+            </picture>
+            <picture className="hidden dark:block">
+              <source type="image/webp" srcSet="/img/logo-plusma-dark.webp" />
+              <img
+                src="/img/logo-plusma-dark.png"
+                alt="پلاسما"
+                width={945}
+                height={328}
+                className="h-8 w-auto object-contain"
+              />
+            </picture>
+          </div>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             پلاسما آکادمی بازوی آموزش اکوسیستم پلاسماست؛ محتوای تریبون، تجربه کلینیک، کنترل کیفیت و ابزارهای پلاسما زمینه آموزش و تمرین آن است.
           </p>
@@ -18,6 +39,14 @@ export function GlobalFooter() {
               className="text-[var(--primary)] hover:underline"
             >
               خانه پلاسما ↗
+            </a>
+            <a
+              href="https://plusmagroup.ir"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[var(--primary)] hover:underline"
+            >
+              گروه پلاسما ↗
             </a>
             <a
               href="https://plusmaco.ir/products/"

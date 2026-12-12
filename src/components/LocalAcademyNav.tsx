@@ -20,12 +20,29 @@ export function LocalAcademyNav({
         {/* Local Brand Mark -> Academy Home */}
         <a
           href="#top"
-          className="flex items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          className="flex items-center gap-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          aria-label="پلاسما آکادمی"
         >
-          <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30">
-            Plusma Academy
-          </span>
-          <span className="font-bold text-sm sm:text-base">پلاسما آکادمی</span>
+          <picture className="block dark:hidden">
+            <source type="image/webp" srcSet="/img/co-academy.webp" />
+            <img
+              src="/img/co-academy.png"
+              alt="Plusma Academy — پلاسما آکادمی"
+              width={283}
+              height={51}
+              className="h-8 sm:h-9 w-auto object-contain"
+            />
+          </picture>
+          <picture className="hidden dark:block">
+            <source type="image/webp" srcSet="/img/co-academy-dark.webp" />
+            <img
+              src="/img/co-academy-dark.png"
+              alt="Plusma Academy — پلاسما آکادمی"
+              width={283}
+              height={51}
+              className="h-8 sm:h-9 w-auto object-contain"
+            />
+          </picture>
           <span className="hidden md:inline text-xs text-[var(--muted)] font-mono">academy.plusmaco.ir</span>
         </a>
 

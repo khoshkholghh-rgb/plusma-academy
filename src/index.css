@@ -2,28 +2,28 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f8fafc;
-  --card: #ffffff;
-  --fg: #0f172a;
-  --muted: #475569;
-  --border: #e2e8f0;
-  --primary: #2563eb;
-  --primary-fg: #ffffff;
-  --accent: #0ea5e9;
+  --bg: #F2F5F9;
+  --card: #FFFFFF;
+  --fg: #0B1E3F;
+  --muted: #4D5B70;
+  --border: rgba(11, 56, 140, 0.12);
+  --primary: #0B388C;
+  --primary-fg: #FFFFFF;
+  --accent: #0EA5B7;
   --success: #16a34a;
   --warning: #d97706;
   --error: #dc2626;
 }
 
 .dark {
-  --bg: #0b1120;
-  --card: #111827;
-  --fg: #f8fafc;
-  --muted: #94a3b8;
-  --border: #1e293b;
-  --primary: #3b82f6;
-  --primary-fg: #ffffff;
-  --accent: #38bdf8;
+  --bg: #08142B;
+  --card: #0E1F3D;
+  --fg: #EEF2F8;
+  --muted: #A8B6CC;
+  --border: rgba(220, 230, 245, 0.13);
+  --primary: #3B82F6;
+  --primary-fg: #FFFFFF;
+  --accent: #5FD3E0;
   --success: #22c55e;
   --warning: #f59e0b;
   --error: #ef4444;
@@ -41,7 +41,7 @@ body {
 }
 
 section[id] {
-  scroll-margin-top: 102px;
+  scroll-margin-top: 108px;
 }
 
 .skip-link {

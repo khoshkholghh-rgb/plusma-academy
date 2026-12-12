@@ -24,16 +24,32 @@ export function GlobalHeader({
           href="https://plusmaco.ir/"
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-2.5 shrink-0 rounded-lg p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          className="flex items-center gap-3 shrink-0 rounded-lg p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
           aria-label="خانه اصلی پلاسما"
         >
-          <div className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center font-extrabold text-lg shadow-sm">
-            پ
-          </div>
-          <div className="leading-tight">
-            <span className="block font-bold text-base tracking-tight">پلاسما</span>
-            <span className="block text-[11px] text-[var(--muted)]">اکوسیستم ساخت و کسب‌وکار</span>
-          </div>
+          <picture className={isDark ? 'hidden' : 'block'}>
+            <source type="image/webp" srcSet="/img/logo-plusma.webp" />
+            <img
+              src="/img/logo-plusma.png"
+              alt="لوگوی پلاسما"
+              width={945}
+              height={328}
+              className="h-9 lg:h-10 w-auto object-contain"
+            />
+          </picture>
+          <picture className={isDark ? 'block' : 'hidden'}>
+            <source type="image/webp" srcSet="/img/logo-plusma-dark.webp" />
+            <img
+              src="/img/logo-plusma-dark.png"
+              alt="لوگوی پلاسما"
+              width={945}
+              height={328}
+              className="h-9 lg:h-10 w-auto object-contain"
+            />
+          </picture>
+          <span className="hidden xl:block text-[11px] text-[var(--muted)] border-r border-[var(--border)] pr-2.5">
+            اکوسیستم ساخت و کسب‌وکار
+          </span>
         </a>
 
         {/* Global Desktop Navigation (15px, height ~48px, absolute URLs to plusmaco.ir) */}
