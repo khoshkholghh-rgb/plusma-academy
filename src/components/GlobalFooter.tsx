@@ -110,8 +110,14 @@ export function GlobalFooter() {
           </div>
           <div className="space-y-2">
             <div className="font-bold text-sm text-white mb-2">شفافیت و ضوابط</div>
-            <Link to="/instructors" className="block text-slate-300 hover:text-[var(--primary)]">
-              تیم مدرسان
+            <Link to="/about" className="block text-slate-300 hover:text-[var(--primary)]">
+              درباره آکادمی
+            </Link>
+            <Link to="/privacy" className="block text-slate-300 hover:text-[var(--primary)]">
+              حریم خصوصی و ضوابط رزومه
+            </Link>
+            <Link to="/support" className="block text-slate-300 hover:text-[var(--primary)]">
+              پشتیبانی و تماس
             </Link>
             <Link to="/verify" className="block text-slate-300 hover:text-[var(--primary)]">
               استعلام گواهینامه
@@ -119,22 +125,6 @@ export function GlobalFooter() {
             <Link to="/dashboard" className="block text-slate-300 hover:text-[var(--primary)]">
               پنل کارآموز
             </Link>
-            <a
-              href="https://plusmaco.ir/terms/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block text-slate-300 hover:text-[var(--primary)]"
-            >
-              قوانین و مقررات
-            </a>
-            <a
-              href="https://plusmaco.ir/refund/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block text-slate-300 hover:text-[var(--primary)]"
-            >
-              شرایط بازگشت وجه
-            </a>
           </div>
         </div>
 

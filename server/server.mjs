@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import cors from 'cors';
 import express from 'express';
 import multer from 'multer';
@@ -11,36 +12,22 @@ import {
   signToken,
   verifyPassword,
 } from './auth.mjs';
+import { createDatabaseAdapter } from './db.mjs';
 import { createPaymentRequest, getPaymentConfig, verifyPaymentRequest } from './payment.mjs';
-import { createInitialDb } from './seed.mjs';
 
 const PORT = Number(process.env.PORT || 4100);
 const HOST = process.env.HOST || '127.0.0.1';
 const DATA_DIR = process.env.ACADEMY_DATA_DIR || path.resolve('./data');
 const UPLOADS_DIR = process.env.ACADEMY_UPLOADS_DIR || path.join(DATA_DIR, 'uploads');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
+const PRIVATE_DIR = path.join(DATA_DIR, 'private');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(PRIVATE_DIR, { recursive: true });
 
-import crypto from 'node:crypto';
-
-function loadDb() {
-  if (!fs.existsSync(DB_FILE)) {
-    const initial = createInitialDb();
-    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf8');
-    return initial;
-  }
-  const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
-  const seed = createInitialDb();
-  parsed.jobs = parsed.jobs || seed.jobs;
-  parsed.jobApplications = parsed.jobApplications || [];
-  parsed.talentRequests = parsed.talentRequests || [];
-  parsed.generalRequests = parsed.generalRequests || [];
-  return parsed;
-}
-
-let db = loadDb();
+const dbAdapter = createDatabaseAdapter(DATA_DIR);
+let db = dbAdapter.loadJson();
+dbAdapter.initPgSchema().catch((err) => console.error('PG init warning:', err.message));
 
 const authAttempts = new Map();
 function authRateLimit(req, res, next) {
@@ -61,9 +48,7 @@ function authRateLimit(req, res, next) {
 }
 
 function saveDb() {
-  const tmp = `${DB_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf8');
-  fs.renameSync(tmp, DB_FILE);
+  dbAdapter.saveJson(db);
 }
 
 const storage = multer.diskStorage({
@@ -93,12 +78,14 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'plusma-academy-api',
+    dbMode: dbAdapter.mode,
     payment: getPaymentConfig(),
     counts: {
       courses: db.courses.length,
       articles: db.articles.length,
       podcasts: db.podcasts.length,
       videos: db.videos.length,
+      jobs: (db.jobs || []).length,
     },
   });
 });
@@ -432,6 +419,141 @@ app.post('/api/employers/requests', (req, res) => {
   db.talentRequests.unshift(record);
   saveDb();
   res.status(201).json({ request: record });
+});
+
+// ==================== V2 LMS & SERVER-GRADED ASSESSMENTS ====================
+const LMS_QUIZ_BANK = {
+  default: [
+    {
+      id: 'q1',
+      question: 'اصلی ترین معیار ارزیابی موفقیت در دوره های پلاسما آکادمی چیست؟',
+      options: ['صرفا حضور فیزیکی در کلاس', 'اجرای عملی، تمرین واقعی و سنجش مهارت', 'حفظ کردن تعاریف تئوری'],
+      correctIndex: 1,
+    },
+    {
+      id: 'q2',
+      question: 'در کنترل کیفیت و مدیریت پروژه، ثبت مستند انحرافات و اقدام اصلاحی چه نقشی دارد؟',
+      options: ['کاهش دوباره کاری و جلوگیری از تکرار خطا', 'افزایش کاغذبازی اداری', 'حذف نیاز به نظارت کارگاهی'],
+      correctIndex: 0,
+    },
+    {
+      id: 'q3',
+      question: 'مزیت اتصال گواهینامه معتبر به پروفایل شغلی کارجو چیست؟',
+      options: ['تضمین قطعی استخدام بدون مصاحبه', 'احراز شفاف مهارت برای کارفرمایان با کد استعلام', 'جایگزینی سابقه کار اجرایی'],
+      correctIndex: 1,
+    },
+  ],
+};
+
+app.get('/api/lms/courses/:id', (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  const user = extractAuthUser(req);
+  const userKey = user?.id || 'guest';
+  const completed = db.completedLessons?.[userKey]?.[course.id] || [];
+  const quizResult = db.quizResults?.[userKey]?.[course.id] || null;
+  const bank = LMS_QUIZ_BANK[course.id] || LMS_QUIZ_BANK.default;
+  // Never leak correctIndex to frontend
+  const safeQuestions = bank.map(({ id, question, options }) => ({ id, question, options }));
+
+  res.json({
+    courseId: course.id,
+    completedLessons: completed,
+    quizResult,
+    questions: safeQuestions,
+  });
+});
+
+app.post('/api/lms/courses/:id/complete-lesson', (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  const { lessonKey } = req.body || {};
+  if (!lessonKey) return res.status(400).json({ error: 'شناسه درس الزامی است.' });
+
+  const user = extractAuthUser(req);
+  const userKey = user?.id || 'guest';
+  if (!db.completedLessons) db.completedLessons = {};
+  if (!db.completedLessons[userKey]) db.completedLessons[userKey] = {};
+  const list = new Set(db.completedLessons[userKey][course.id] || []);
+  list.add(String(lessonKey));
+  db.completedLessons[userKey][course.id] = Array.from(list);
+
+  const totalLessons = Math.max(1, (course.syllabus || []).reduce((s, ch) => s + ch.topics.length, 0));
+  const lessonPct = Math.min(80, Math.round((list.size / totalLessons) * 80));
+  const quizPassed = db.quizResults?.[userKey]?.[course.id]?.passed ? 20 : 0;
+  const totalPct = Math.min(100, lessonPct + quizPassed);
+
+  if (user?.id) {
+    if (!db.progress[user.id]) db.progress[user.id] = {};
+    db.progress[user.id][course.id] = totalPct;
+  }
+  saveDb();
+
+  res.json({ completedLessons: Array.from(list), progressPct: totalPct });
+});
+
+app.post('/api/lms/courses/:id/submit-quiz', (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  const { answers, studentName } = req.body || {};
+  const bank = LMS_QUIZ_BANK[course.id] || LMS_QUIZ_BANK.default;
+
+  let correctCount = 0;
+  bank.forEach((q, idx) => {
+    if (Number(answers?.[q.id] ?? answers?.[idx]) === q.correctIndex) correctCount += 1;
+  });
+  const score = Math.round((correctCount / bank.length) * 100);
+  const passed = score >= 66;
+
+  const user = extractAuthUser(req);
+  const userKey = user?.id || 'guest';
+  if (!db.quizResults) db.quizResults = {};
+  if (!db.quizResults[userKey]) db.quizResults[userKey] = {};
+  db.quizResults[userKey][course.id] = { score, passed, submittedAt: new Date().toISOString() };
+
+  let issuedCert = null;
+  if (passed) {
+    const code = `PA-1405-${Math.floor(2000 + Math.random() * 7999)}`;
+    issuedCert = {
+      code,
+      studentName: String(studentName || user?.name || 'فراگیر پلاسما آکادمی').trim(),
+      courseTitle: course.title,
+      hours: course.duration,
+      issueDate: new Date().toLocaleDateString('fa-IR'),
+      grade: `قبول (${score} از ۱۰۰)`,
+      status: 'معتبر',
+    };
+    db.certificates.unshift(issuedCert);
+    if (user?.id) {
+      if (!db.progress[user.id]) db.progress[user.id] = {};
+      db.progress[user.id][course.id] = 100;
+    }
+  }
+  saveDb();
+
+  res.json({ score, passed, certificate: issuedCert });
+});
+
+// ==================== V2 ATS KANBAN & TALENT POOL ====================
+app.get('/api/employers/ats', (_req, res) => {
+  res.json({
+    applications: db.jobApplications || [],
+    talentRequests: db.talentRequests || [],
+  });
+});
+
+app.patch('/api/employers/applications/:id/stage', (req, res) => {
+  const idx = (db.jobApplications || []).findIndex((a) => a.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'درخواست یافت نشد.' });
+  const { stage, recruiterNote } = req.body || {};
+  if (stage) db.jobApplications[idx].stage = stage;
+  if (recruiterNote !== undefined) db.jobApplications[idx].recruiterNote = String(recruiterNote);
+  saveDb();
+  res.json({ application: db.jobApplications[idx] });
+});
+
+app.get('/api/employers/talent-pool', (_req, res) => {
+  res.json({ candidates: db.talentPool || [] });
 });
 
 // Student Progress

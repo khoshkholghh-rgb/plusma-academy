@@ -25,6 +25,10 @@ const CorporatePage = lazy(() => import('./pages/CorporatePage').then((m) => ({ 
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })));
 const AdminPanelPage = lazy(() => import('./pages/AdminPanelPage').then((m) => ({ default: m.AdminPanelPage })));
+const LmsPlayerPage = lazy(() => import('./pages/LmsPlayerPage').then((m) => ({ default: m.LmsPlayerPage })));
+const AboutPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.AboutPage })));
+const PrivacyPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.PrivacyPage })));
+const SupportPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.SupportPage })));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -124,7 +128,11 @@ function AcademyShell() {
               <Route path="/instructor-portal" element={<InstructorPortalPage />} />
               <Route path="/corporate" element={<CorporatePage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/lms/:id" element={<LmsPlayerPage />} />
               <Route path="/verify" element={<VerifyCertificatePage />} />
+              <Route path="/about" element={<AboutPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/support" element={<SupportPage />} />
               <Route path="/admin" element={<AdminPanelPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>

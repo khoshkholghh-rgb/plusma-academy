@@ -1,12 +1,22 @@
 import { Award, CheckCircle2, Search, XCircle } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { type CertificateRecord } from '../data/academyData';
 
 export function VerifyCertificatePage() {
   const { certificates, verifyCertificateCode } = useAcademy();
-  const [code, setCode] = useState('');
+  const [searchParams] = useSearchParams();
+  const [code, setCode] = useState(searchParams.get('code') || '');
   const [result, setResult] = useState<CertificateRecord | 'not-found' | null>(null);
+
+  useEffect(() => {
+    const q = searchParams.get('code');
+    if (q) {
+      setCode(q);
+      verifyCertificateCode(q).then((found) => setResult(found || 'not-found'));
+    }
+  }, [searchParams, verifyCertificateCode]);
 
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();

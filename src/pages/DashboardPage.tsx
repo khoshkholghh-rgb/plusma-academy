@@ -88,9 +88,14 @@ export function DashboardPage() {
 
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="text-[var(--muted)]">{course.duration}</span>
-                    <Link to={`/courses/${course.id}`} className="px-3.5 py-1.5 rounded-lg bg-[var(--navy)] text-white font-semibold">
-                      ادامه یادگیری
-                    </Link>
+                    <div className="flex gap-2">
+                      <Link to={`/courses/${course.id}`} className="px-3 py-1.5 rounded-lg border border-[var(--border)] font-semibold">
+                        سرفصل
+                      </Link>
+                      <Link to={`/lms/${course.id}`} className="px-3.5 py-1.5 rounded-lg bg-[var(--navy)] text-white font-semibold">
+                        ورود به LMS
+                      </Link>
+                    </div>
                   </div>
                 </div>
               );
