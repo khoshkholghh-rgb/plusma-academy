@@ -1,0 +1,5 @@
+# ریدایرکت ۳۰۱ از دامنه قدیمی plusmaacademy.ir به academy.plusmaco.ir
+https://plusmaacademy.ir/* https://academy.plusmaco.ir/:splat 301!
+https://www.plusmaacademy.ir/* https://academy.plusmaco.ir/:splat 301!
+http://plusmaacademy.ir/* https://academy.plusmaco.ir/:splat 301!
+http://www.plusmaacademy.ir/* https://academy.plusmaco.ir/:splat 301!

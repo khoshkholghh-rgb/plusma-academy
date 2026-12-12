@@ -1,0 +1,25 @@
+{
+  "brandId": "academy",
+  "parentHome": "https://plusmaco.ir/",
+  "currentHome": "https://plusmaacademy.ir/",
+  "introPage": "https://plusmaco.ir/academy/",
+  "proposedHome": "https://academy.plusmaco.ir/",
+  "displayName": "پلاسما آکادمی",
+  "displayNameEn": "Plusma Academy",
+  "globalNavigation": "inherit",
+  "globalFooter": "inherit",
+  "localNavigation": [
+    "learning-path",
+    "courses",
+    "instructors",
+    "calendar",
+    "sample-lesson"
+  ],
+  "primaryAction": "select_course",
+  "primaryOutcome": "valid_enrollment",
+  "contact": {
+    "phone": "0913-600-5330",
+    "email": "info@plusmaacademy.ir",
+    "address": "اصفهان، شریف واقفی، کوچه شایسته (۲۴)، بن‌بست نوروز"
+  }
+}
