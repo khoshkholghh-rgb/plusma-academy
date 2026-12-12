@@ -14,7 +14,8 @@ export interface Course {
   dept: Exclude<DepartmentId, 'all'>;
   deptLabel: string;
   bannerImg: string;
-  format: 'حضوری' | 'آنلاین' | 'حضوری / آنلاین' | 'رایگان';
+  format: 'حضوری' | 'آنلاین' | 'آفلاین ویدئویی' | 'حضوری / آنلاین' | 'رایگان';
+  deliveryType: 'برخط' | 'آفلاین ویدئویی' | 'حضوری' | 'ترکیبی';
   duration: string;
   sessions: string;
   level: 'مقدماتی' | 'میانی' | 'پیشرفته' | 'جامع';
@@ -23,11 +24,15 @@ export interface Course {
   oldPrice?: string;
   cert: string;
   instructorId: string;
+  instructorName?: string;
   desc: string;
   audience: string[];
   syllabus: { title: string; topics: string[] }[];
   sampleLesson: CourseLessonExercise;
+  previewVideoUrl?: string;
   badge?: string;
+  status?: 'published' | 'pending';
+  salesCount?: number;
 }
 
 export interface DepartmentInfo {
@@ -71,10 +76,79 @@ export interface CertificateRecord {
   status: 'معتبر' | 'منقضی';
 }
 
+export interface PodcastEpisode {
+  id: string;
+  title: string;
+  host: string;
+  duration: string;
+  durationSec: number;
+  date: string;
+  category: string;
+  coverImg: string;
+  audioUrl: string;
+  summary: string;
+}
+
+export interface VideoLesson {
+  id: string;
+  title: string;
+  deptLabel: string;
+  duration: string;
+  coverImg: string;
+  videoUrl: string;
+  aparatUrl: string;
+  desc: string;
+  isFree: boolean;
+}
+
+export interface ArticleItem {
+  id: string;
+  title: string;
+  category: string;
+  author: string;
+  readTime: string;
+  date: string;
+  coverImg: string;
+  excerpt: string;
+  content: string[];
+  published: boolean;
+}
+
+export interface MediaAsset {
+  id: string;
+  name: string;
+  type: 'image' | 'audio' | 'video';
+  url: string;
+  sizeLabel: string;
+  uploadedAt: string;
+}
+
+export interface SiteSettings {
+  phone: string;
+  email: string;
+  address: string;
+  aparatUrl: string;
+  instagramUrl: string;
+  telegramUrl: string;
+  linkedinUrl: string;
+  youtubeUrl: string;
+}
+
 export interface FaqItem {
   q: string;
   a: string;
 }
+
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  phone: '0913-600-5330',
+  email: 'info@plusmaacademy.ir',
+  address: 'اصفهان، خیابان شریف واقفی، کوی شهید شایسته، پلاک ۲۹ — کد پستی ۸۱۵۴۷۱۷۵۶۱',
+  aparatUrl: 'https://www.aparat.com/plusmaacademy',
+  instagramUrl: 'https://www.instagram.com/plusmaacademy',
+  telegramUrl: 'https://t.me/plusmaacademy',
+  linkedinUrl: 'https://www.linkedin.com/company/plusmaco',
+  youtubeUrl: 'https://www.youtube.com/@plusmaacademy',
+};
 
 export const GLOBAL_NAV_LINKS = [
   { label: 'محصولات', href: 'https://plusmaco.ir/products/' },
@@ -87,13 +161,14 @@ export const GLOBAL_NAV_LINKS = [
 ];
 
 export const LOCAL_NAV_LINKS = [
-  { id: 'home', label: 'خانه آکادمی', to: '/' },
+  { id: 'home', label: 'خانه', to: '/' },
   { id: 'courses', label: 'دوره ها', to: '/courses' },
-  { id: 'paths', label: 'مسیرهای یادگیری', to: '/paths' },
-  { id: 'free-lessons', label: 'آموزش رایگان', to: '/free-lessons' },
-  { id: 'calendar', label: 'تقویم آموزشی', to: '/calendar' },
-  { id: 'instructors', label: 'مدرسان', to: '/instructors' },
-  { id: 'corporate', label: 'آموزش سازمانی', to: '/corporate' },
+  { id: 'media', label: 'پادکست و ویدئو', to: '/media' },
+  { id: 'articles', label: 'مقالات', to: '/articles' },
+  { id: 'paths', label: 'مسیر یادگیری', to: '/paths' },
+  { id: 'calendar', label: 'تقویم', to: '/calendar' },
+  { id: 'instructor-portal', label: 'پنل اساتید', to: '/instructor-portal' },
+  { id: 'corporate', label: 'سازمانی', to: '/corporate' },
 ];
 
 export const DEPARTMENTS: DepartmentInfo[] = [
@@ -130,7 +205,8 @@ export const COURSES: Course[] = [
     dept: 'engineering',
     deptLabel: 'فنی و مهندسی',
     bannerImg: '/img/dept-engineering.jpg',
-    format: 'حضوری',
+    format: 'حضوری / آنلاین',
+    deliveryType: 'ترکیبی',
     duration: '۴۲ ساعت (۱۴ جلسه ۳ ساعته)',
     sessions: '۱۴ جلسه ۳ ساعته + بازدید کارگاهی',
     level: 'جامع',
@@ -139,6 +215,8 @@ export const COURSES: Course[] = [
     cert: 'گواهی بازرسی کیفیت پلاسما',
     instructorId: 'inst-2',
     badge: 'ویژه مهندسان',
+    status: 'published',
+    salesCount: 48,
     desc: 'آموزش عملی کنترل کیفیت اجرای ساختمان، بازرسی مراحل اسکلت، بتن، تاسیسات و نازک کاری همراه با مدیریت تاخیرات و ادعا.',
     audience: ['مهندسان ناظر و مجری ساختمان', 'کارشناسان کنترل کیفیت پروژه ها', 'فارغ التحصیلان عمران و معماری'],
     syllabus: [
@@ -160,11 +238,12 @@ export const COURSES: Course[] = [
   },
   {
     id: 'tax-0-100',
-    title: 'دوره جامع ۰ تا ۱۰۰ مالیات',
+    title: 'دوره جامع ۰ تا ۱۰۰ مالیات (برخط + ویدئویی)',
     dept: 'finance',
     deptLabel: 'مالی و حسابداری',
     bannerImg: '/img/dept-finance.jpg',
     format: 'حضوری / آنلاین',
+    deliveryType: 'برخط',
     duration: '۴۰ ساعت + کارگاه لایحه',
     sessions: '۱۰ جلسه ۴ ساعته',
     level: 'جامع',
@@ -174,6 +253,8 @@ export const COURSES: Course[] = [
     cert: 'گواهی سنجش مهارت آکادمی',
     instructorId: 'inst-1',
     badge: 'پرمخاطب',
+    status: 'published',
+    salesCount: 92,
     desc: 'از یادگیری قوانین مالیاتی، ارزش افزوده و سامانه مودیان تا لایحه نویسی و دفاع حرفه ای در هیئت های حل اختلاف.',
     audience: ['حسابداران و مدیران مالی', 'مشاوران مالیاتی و پیمانکاران', 'علاقه مندان به ورود تخصصی به حوزه مالیات'],
     syllabus: [
@@ -195,19 +276,23 @@ export const COURSES: Course[] = [
   },
   {
     id: 'project-finance-expert',
-    title: 'کارشناس مالی پروژه',
+    title: 'کارشناس مالی پروژه (بسته آفلاین ویدئویی)',
     dept: 'finance',
     deptLabel: 'مالی و حسابداری',
     bannerImg: '/img/dept-finance.jpg',
-    format: 'حضوری',
-    duration: '۳۶ ساعت + تمرین صورت وضعیت',
-    sessions: '۱۲ جلسه ۳ ساعته',
+    format: 'آفلاین ویدئویی',
+    deliveryType: 'آفلاین ویدئویی',
+    duration: '۳۶ ساعت ویدئو HD + فایل اکسل',
+    sessions: '۳۲ ویدئو آموزشی + تمرین صورت وضعیت',
     level: 'میانی',
     price: '۱۴,۵۰۰,۰۰۰ تومان',
     priceNum: 14500000,
     cert: 'گواهی مهارت + معرفی به کار',
     instructorId: 'inst-1',
-    desc: 'حسابداری پیمانکاری، کنترل صورت وضعیت، سپرده بیمه ماده ۳۸، تنخواه کارگاهی و گزارش دهی دقیق به مدیر پروژه.',
+    badge: 'آفلاین ویدئویی',
+    status: 'published',
+    salesCount: 64,
+    desc: 'دسترسی همیشگی به ویدئوهای ضبط شده حسابداری پیمانکاری، کنترل صورت وضعیت، سپرده بیمه ماده ۳۸ و تنخواه کارگاهی.',
     audience: ['حسابداران شرکت های ساختمانی', 'کارشناسان مالی پروژه و کارگاه', 'مدیران مالی متقاضی کنترل پروژه'],
     syllabus: [
       { title: 'فصل اول: ساختار حسابداری پیمانکاری', topics: ['کدینگ مالی پروژه و مراکز هزینه', 'ثبت تنخواه کارگاهی و خرید مصالح', 'کنترل حساب پیمانکاران جزء'] },
@@ -232,16 +317,19 @@ export const COURSES: Course[] = [
     dept: 'engineering',
     deptLabel: 'فنی و مهندسی',
     bannerImg: '/img/dept-engineering.jpg',
-    format: 'حضوری / آنلاین',
-    duration: '۳۲ ساعت روی نقشه واقعی',
-    sessions: '۸ جلسه ۴ ساعته',
+    format: 'آفلاین ویدئویی',
+    deliveryType: 'آفلاین ویدئویی',
+    duration: '۳۲ ساعت ویدئو + نقشه واقعی',
+    sessions: '۲۴ جلسه ویدئویی کامل',
     level: 'میانی',
     price: '۱۲,۰۰۰,۰۰۰ تومان',
     priceNum: 12000000,
     cert: 'گواهی دفتر فنی پلاسما',
     instructorId: 'inst-2',
     badge: 'پروژه محور',
-    desc: 'آموزش عملی فهرست بها، متره برداری از نقشه های اجرایی واقعی، تنظیم صورت وضعیت موقت و قطعی و محاسبه تعدیل.',
+    status: 'published',
+    salesCount: 75,
+    desc: 'آموزش عملی ویدئویی فهرست بها، متره برداری از نقشه های اجرایی واقعی، تنظیم صورت وضعیت موقت و قطعی و محاسبه تعدیل.',
     audience: ['مهندسان دفتر فنی', 'پیمانکاران و برآوردکاران پروژه', 'کارشناسان کنترل پروژه'],
     syllabus: [
       { title: 'فصل اول: نقشه خوانی و متره برداری', topics: ['تفسیر نقشه های معماری و سازه', 'تنظیم ریز متره ابنیه در اکسل', 'استخراج مصالح و احجام کار'] },
@@ -266,15 +354,18 @@ export const COURSES: Course[] = [
     dept: 'general',
     deptLabel: 'عمومی و دیجیتال',
     bannerImg: '/img/dept-general.jpg',
-    format: 'حضوری / آنلاین',
-    duration: '۲۴ ساعت پروژه محور',
-    sessions: '۸ جلسه ۳ ساعته',
+    format: 'آفلاین ویدئویی',
+    deliveryType: 'آفلاین ویدئویی',
+    duration: '۲۴ ساعت ویدئو پروژه محور',
+    sessions: '۱۸ ویدئو + فایل تمرین',
     level: 'میانی',
     price: '۶,۸۰۰,۰۰۰ تومان',
     priceNum: 6800000,
     cert: 'گواهی عملی پلاسما آکادمی',
     instructorId: 'inst-3',
     badge: 'پرکاربرد',
+    status: 'published',
+    salesCount: 118,
     desc: 'تسلط بر داده، توابع پیشرفته جست وجو، داشبوردسازی مدیریتی و اتوماسیون گزارش های مالی و مهندسی.',
     audience: ['کارشناسان مالی، اداری و دفتر فنی', 'مدیران پروژه و تحلیلگران داده', 'تمام شاغلان نیازمند سرعت و دقت در اکسل'],
     syllabus: [
@@ -301,6 +392,7 @@ export const COURSES: Course[] = [
     deptLabel: 'عمومی و دیجیتال',
     bannerImg: '/img/dept-general.jpg',
     format: 'حضوری',
+    deliveryType: 'حضوری',
     duration: '۳۰ ساعت کارگاهی',
     sessions: '۱۰ جلسه ۳ ساعته',
     level: 'مقدماتی',
@@ -308,8 +400,10 @@ export const COURSES: Course[] = [
     priceNum: 4200000,
     cert: 'گواهی مهارت پایه دیجیتال',
     instructorId: 'inst-3',
+    status: 'published',
+    salesCount: 41,
     desc: 'آغاز مسیر حرفه ای در محیط کار: Word، Excel، PowerPoint و ابزارهای اداری و مستندسازی روزمره.',
-    audience: ['تازه واردان به بازار کار', 'کارمندان اداری و پشتیبانی پروژه', 'دانشجویان رشته‌های فنی و علوم انسانی'],
+    audience: ['تازه واردان به بازار کار', 'کارمندان اداری و پشتیبانی پروژه', 'دانشجویان رشته های فنی و علوم انسانی'],
     syllabus: [
       { title: 'فصل اول: مستندسازی در Word', topics: ['تنظیم نامه های اداری و قراردادها', 'فهرست مطالب خودکار و شماره گذاری', 'خروجی PDF استاندارد و چاپ'] },
       { title: 'فصل دوم: کار با جدول و فرمول در Excel', topics: ['مدیریت لیست ها و فیلترها', 'فرمول های جمع، میانگین و شرط پایه', 'نمودارهای سریع گزارش کار'] },
@@ -329,9 +423,139 @@ export const COURSES: Course[] = [
   },
 ];
 
+export const INITIAL_PODCASTS: PodcastEpisode[] = [
+  {
+    id: 'pod-1',
+    title: 'اپیزود ۱: چرا کنترل کیفیت در کارگاه از طراحی مهم تر است؟',
+    host: 'تیم مهندسی پلاسما آکادمی',
+    duration: '۱۸:۴۰',
+    durationSec: 1120,
+    date: '۱۴۰۵/۰۹/۱۲',
+    category: 'فنی و مهندسی',
+    coverImg: '/img/dept-engineering.jpg',
+    audioUrl: '',
+    summary: 'گفت وگو درباره هزینه های پنهان دوباره کاری در پروژه های ساختمانی و نقش چک لیست های پارامتریک در پیشگیری از خطا.',
+  },
+  {
+    id: 'pod-2',
+    title: 'اپیزود ۲: خطاهای رایج پیمانکاران در سامانه مودیان و ماده ۳۸',
+    host: 'تیم مالی و مالیاتی پلاسما',
+    duration: '۲۲:۱۵',
+    durationSec: 1335,
+    date: '۱۴۰۵/۰۹/۰۸',
+    category: 'مالی و مالیاتی',
+    coverImg: '/img/dept-finance.jpg',
+    audioUrl: '',
+    summary: 'بررسی پرونده های واقعی جرایم مالیاتی و نحوه مستندسازی صحیح صورت وضعیت ها برای اخذ مفاصاحساب بیمه.',
+  },
+  {
+    id: 'pod-3',
+    title: 'اپیزود ۳: از فایل اکسل پراکنده تا داشبورد تصمیم گیری مدیر پروژه',
+    host: 'واحد تحلیل داده آکادمی',
+    duration: '۱۵:۲۰',
+    durationSec: 920,
+    date: '۱۴۰۵/۰۹/۰۲',
+    category: 'دیجیتال و داده',
+    coverImg: '/img/dept-general.jpg',
+    audioUrl: '',
+    summary: 'چگونه گزارش های روزانه کارگاه و مالی را با INDEX MATCH و Pivot Table به یک داشبورد زنده تبدیل کنیم.',
+  },
+];
+
+export const INITIAL_VIDEOS: VideoLesson[] = [
+  {
+    id: 'vid-1',
+    title: 'تحلیل عملی صورت وضعیت موقت و کسور قانونی',
+    deptLabel: 'فنی و مهندسی',
+    duration: '۱۴:۳۰',
+    coverImg: '/img/dept-engineering.jpg',
+    videoUrl: '',
+    aparatUrl: 'https://www.aparat.com/plusmaacademy',
+    desc: 'گام به گام بررسی ستون های صورت وضعیت، تعدیل و جلوگیری از کسر مضاعف پیش پرداخت.',
+    isFree: true,
+  },
+  {
+    id: 'vid-2',
+    title: 'نکات طلایی لایحه نویسی مالیاتی برای پیمانکاران',
+    deptLabel: 'مالی و حسابداری',
+    duration: '۱۹:۱۰',
+    coverImg: '/img/dept-finance.jpg',
+    videoUrl: '',
+    aparatUrl: 'https://www.aparat.com/plusmaacademy',
+    desc: 'ساختار یک لایحه دفاعیه مستند بر اساس اسناد حسابداری و قراردادهای پیمانکاری.',
+    isFree: true,
+  },
+  {
+    id: 'vid-3',
+    title: 'ترفندهای INDEX MATCH و XLOOKUP در جداول قیمت مصالح',
+    deptLabel: 'عمومی و دیجیتال',
+    duration: '۱۲:۴۵',
+    coverImg: '/img/dept-general.jpg',
+    videoUrl: '',
+    aparatUrl: 'https://www.aparat.com/plusmaacademy',
+    desc: 'جست وجوی سریع چندشرطی و خودکارسازی برآورد هزینه ها در اکسل.',
+    isFree: true,
+  },
+];
+
+export const INITIAL_ARTICLES: ArticleItem[] = [
+  {
+    id: 'art-qc-checklist',
+    title: 'راهنمای جامع تدوین برنامه بازرسی و آزمون (ITP) در پروژه های ساختمانی',
+    category: 'کنترل کیفیت',
+    author: 'تحریریه فنی پلاسما آکادمی',
+    readTime: '۶ دقیقه مطالعه',
+    date: '۱۴۰۵/۰۹/۱۰',
+    coverImg: '/img/dept-engineering.jpg',
+    excerpt: 'چگونه نقاط توقف (Hold Point) و بازرسی پیش از بتن ریزی را طوری تعریف کنیم که دوباره کاری به صفر نزدیک شود؟',
+    content: [
+      'برنامه بازرسی و آزمون یا ITP ستون فقرات کنترل کیفیت در کارگاه ساختمانی است. بدون تعیین نقاط توقف روشن، بسیاری از خطاهای اجرایی پس از بتن ریزی یا پوشاندن سطوح آشکار می شوند که هزینه اصلاح آن ها چندین برابر است.',
+      'در چارچوب پلاسما آکادمی، هر فعالیت اجرایی به ۳ سطح کنترل تقسیم می شود: بازرسی پیش از شروع (مواد و نقشه)، بازرسی حین اجرا و تایید نهایی. ثبت مستند عدم انطباق (NCR) تنها زمانی موثر است که ریشه خطا و اقدام اصلاحی نیز ثبت شود.',
+    ],
+    published: true,
+  },
+  {
+    id: 'art-tax-moadian',
+    title: 'چهار خطای پرهزینه پیمانکاران در ارسال صورتحساب سامانه مودیان',
+    category: 'مالی و مالیاتی',
+    author: 'گروه مالی و مالیاتی آکادمی',
+    readTime: '۵ دقیقه مطالعه',
+    date: '۱۴۰۵/۰۹/۰۴',
+    coverImg: '/img/dept-finance.jpg',
+    excerpt: 'تفاوت ثبت کارکرد تجمعی با صورتحساب دوره ای و تاثیر آن بر جرایم ماده ۱۶۹ و ارزش افزوده.',
+    content: [
+      'بسیاری از شرکت های پیمانکاری به دلیل ناهماهنگی بین واحد دفتر فنی و حسابداری، تاریخ تایید کارفرما را با تاریخ صدور صورتحساب الکترونیکی تطبیق نمی دهند و همین موضوع باعث رد اعتبار مالیاتی می شود.',
+      'در دوره جامع مالیات پلاسما آکادمی، جریان کامل صدور، اصلاح، ابطال و تطبیق صورتحساب پیمانکاری روی پرونده های واقعی تمرین می شود.',
+    ],
+    published: true,
+  },
+  {
+    id: 'art-excel-dashboard',
+    title: 'چرا گزارش های مالی پروژه در اکسل به داشبورد مدیریتی نیاز دارند؟',
+    category: 'دیجیتال و داده',
+    author: 'دپارتمان عمومی و دیجیتال',
+    readTime: '۴ دقیقه مطالعه',
+    date: '۱۴۰۵/۰۸/۲۸',
+    coverImg: '/img/dept-general.jpg',
+    excerpt: 'تبدیل جدول های طولانی بهای تمام شده به شاخص های بصری انحراف هزینه و جریان نقدی.',
+    content: [
+      'مدیر پروژه فرصت بررسی صدها ردیف تنخواه و صورت وضعیت را ندارد. یک داشبورد استاندارد باید در ۱۰ ثانیه وضعیت انحراف بودجه، مطالبات و جریان نقدی پیش رو را نشان دهد.',
+      'با ترکیب توابع جست وجوی پویا، جداول محوری و نمودارهای مقایسه‌ای، تمام داده های کارگاه به تصمیم های دقیق مدیریتی تبدیل می شوند.',
+    ],
+    published: true,
+  },
+];
+
+export const INITIAL_MEDIA_ASSETS: MediaAsset[] = [
+  { id: 'm-1', name: 'hero-academy.jpg', type: 'image', url: '/img/hero-academy.jpg', sizeLabel: '573 KB', uploadedAt: '۱۴۰۵/۰۹/۱۲' },
+  { id: 'm-2', name: 'dept-engineering.jpg', type: 'image', url: '/img/dept-engineering.jpg', sizeLabel: '642 KB', uploadedAt: '۱۴۰۵/۰۹/۱۲' },
+  { id: 'm-3', name: 'dept-finance.jpg', type: 'image', url: '/img/dept-finance.jpg', sizeLabel: '535 KB', uploadedAt: '۱۴۰۵/۰۹/۱۲' },
+  { id: 'm-4', name: 'dept-general.jpg', type: 'image', url: '/img/dept-general.jpg', sizeLabel: '570 KB', uploadedAt: '۱۴۰۵/۰۹/۱۲' },
+];
+
 export const LEARNING_STEPS = [
   { step: '۱', title: 'ارزیابی نیاز', desc: 'از کجا شروع می کنید و با آزمون مسیر به چه مهارتی می رسید.' },
-  { step: '۲', title: 'دوره تخصصی', desc: 'آموزش حضوری یا آنلاین، بر پایه نیاز واقعی صنعت و کسب و کار.' },
+  { step: '۲', title: 'دوره تخصصی', desc: 'آموزش برخط، آفلاین ویدئویی یا حضوری بر پایه نیاز واقعی صنعت.' },
   { step: '۳', title: 'تمرین واقعی', desc: 'کارورزی و تمرین روی نقشه، پرونده مالیاتی و چک لیست واقعی.' },
   { step: '۴', title: 'سنجش و گواهی', desc: 'سنجش عملی یادگیری و صدور گواهی قابل استعلام.' },
   { step: '۵', title: 'اتصال به کار', desc: 'معرفی افراد آماده به کار به پروژه ها و شرکت های اکوسیستم پلاسما.' },
@@ -346,7 +570,7 @@ export const INSTRUCTORS: Instructor[] = [
     deptLabel: 'مالی و حسابداری',
     experience: 'بیش از ۱۲ سال تجربه پرونده های پیمانکاری و مالیاتی',
     bio: 'متشکل از مدیران مالی شرکت های پیمانکاری و مشاوران دفاع مالیاتی با سابقه حل پرونده های واقعی در هیئت های حل اختلاف و تنظیم ساختار حسابداری پروژه.',
-    specialties: ['مالیات بر ارزش افزوده و سامانه مودیان', 'حسابداری پیمانکاری و ماده ۳۸', 'لایه نویسی و دفاع مالیاتی'],
+    specialties: ['مالیات بر ارزش افزوده و سامانه مودیان', 'حسابداری پیمانکاری و ماده ۳۸', 'لایحه نویسی و دفاع مالیاتی'],
   },
   {
     id: 'inst-2',
@@ -406,9 +630,9 @@ export const CALENDAR_EVENTS: CalendarEvent[] = [
     courseId: 'excel-index-match',
     title: 'دوره جامع اکسل و INDEX MATCH',
     deptLabel: 'عمومی و دیجیتال',
-    format: 'حضوری / آنلاین',
+    format: 'آفلاین ویدئویی + رفع اشکال',
     startDate: 'بهمن ۱۴۰۵',
-    schedule: 'یکشنبه و چهارشنبه ۱۷ تا ۲۰',
+    schedule: 'دسترسی فوری به تمام ویدئوها',
     status: 'در حال ثبت نام',
   },
   {
@@ -416,9 +640,9 @@ export const CALENDAR_EVENTS: CalendarEvent[] = [
     courseId: 'project-finance-expert',
     title: 'کارشناس مالی پروژه و بیمه ماده ۳۸',
     deptLabel: 'مالی و حسابداری',
-    format: 'حضوری (اصفهان)',
+    format: 'آفلاین ویدئویی',
     startDate: 'اسفند ۱۴۰۵',
-    schedule: 'دوشنبه و چهارشنبه ۱۶ تا ۱۹',
+    schedule: 'دسترسی همیشگی',
     status: 'در حال ثبت نام',
   },
 ];
@@ -479,18 +703,18 @@ export const ECOSYSTEM_LINKS = [
 export const FAQS: FaqItem[] = [
   {
     q: 'تفاوت سایت جدید academy.plusmaco.ir با نسخه قبلی چیست؟',
-    a: 'تمام دوره ها، صفحات اختصاصی هر دوره، مسیرهای یادگیری، آموزش های رایگان، تقویم، استعلام گواهینامه و پنل کارآموز در یک ساختار چندصفحه ای و یکپارچه با اکوسیستم پلاسما در academy.plusmaco.ir قرار گرفته اند.',
+    a: 'تمام دوره های حضوری، برخط و آفلاین ویدئویی، پادکست ها، مقالات، پنل اساتید، پنل مدیریت سایت، استعلام گواهینامه و پنل کارآموز در یک ساختار یکپارچه در academy.plusmaco.ir قرار گرفته اند.',
   },
   {
-    q: 'دوره ها حضوری است یا آنلاین؟',
-    a: 'هر دو. دوره های حضوری در شعبه اصفهان (خیابان شریف واقفی) و دوره های آنلاین به صورت سراسری همراه با تمرین های واقعی برگزار می شوند.',
+    q: 'دوره ها حضوری است یا آنلاین و ویدئویی؟',
+    a: 'هر سه حالت. دوره های حضوری در شعبه اصفهان، دوره های برخط به صورت آنلاین زنده و دوره های آفلاین ویدئویی با دسترسی همیشگی و فایل های تمرین ارائه می شوند.',
+  },
+  {
+    q: 'آیا اساتید می توانند دوره های خود را در سایت منتشر کنند و بفروشند؟',
+    a: 'بله. از بخش پنل اساتید می توانید دوره برخط یا آفلاین ویدئویی خود را همراه با سرفصل و فایل معرفی ثبت کنید تا پس از تایید مدیر آکادمی در کاتالوگ فروش قرار گیرد.',
   },
   {
     q: 'آیا گواهی پایان دوره قابل استعلام است؟',
     a: 'بله. پس از قبولی در سنجش عملی، گواهی با کد یکتا صادر می شود که از صفحه استعلام گواهینامه قابل بررسی است.',
-  },
-  {
-    q: 'آیا برای ثبت نام چند دوره یا معرفی سازمانی تخفیف وجود دارد؟',
-    a: 'بله. در سبد دوره ها امکان اعمال کد تخفیف (مانند PLUSMA15 برای ۱۵ درصد تخفیف آشنایی) وجود دارد و برای شرکت ها بسته سازمانی اختصاصی طراحی می شود.',
   },
 ];

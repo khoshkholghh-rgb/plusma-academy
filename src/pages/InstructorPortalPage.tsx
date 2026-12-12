@@ -1,0 +1,331 @@
+import { BookOpen, CheckCircle2, Clock, DollarSign, GraduationCap, PlusCircle, Upload, Video } from 'lucide-react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { Reveal } from '../components/MotionPrimitives';
+import { useAcademy } from '../context/AcademyContext';
+import { type Course, type DepartmentId } from '../data/academyData';
+
+export function InstructorPortalPage() {
+  const { courses, addCourse } = useAcademy();
+
+  const [instructorName, setInstructorName] = useState('');
+  const [title, setTitle] = useState('');
+  const [dept, setDept] = useState<Exclude<DepartmentId, 'all'>>('engineering');
+  const [deliveryType, setDeliveryType] = useState<'برخط' | 'آفلاین ویدئویی'>('آفلاین ویدئویی');
+  const [duration, setDuration] = useState('۲۰ ساعت ویدئو HD');
+  const [priceNum, setPriceNum] = useState('9500000');
+  const [desc, setDesc] = useState('');
+  const [syllabusText, setSyllabusText] = useState('فصل اول: مفاهیم پایه و استانداردها\nفصل دوم: تمرین عملی و پروژه واقعی');
+  const [previewVideoUrl, setPreviewVideoUrl] = useState('');
+  const [coverPreview, setCoverPreview] = useState('/img/dept-engineering.jpg');
+  const [submittedMsg, setSubmittedMsg] = useState('');
+
+  const deptLabelMap: Record<Exclude<DepartmentId, 'all'>, string> = {
+    engineering: 'فنی و مهندسی',
+    finance: 'مالی و حسابداری',
+    general: 'عمومی و دیجیتال',
+  };
+
+  const handleCoverUpload = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setCoverPreview(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !instructorName.trim() || !desc.trim()) return;
+    const numericPrice = Math.max(0, Number(priceNum) || 0);
+    const chapters = syllabusText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => ({ title: line, topics: ['آموزش گام به گام', 'فایل تمرین و پروژه'] }));
+
+    const newCourse: Course = {
+      id: `inst-course-${Date.now()}`,
+      title: title.trim(),
+      dept,
+      deptLabel: deptLabelMap[dept],
+      bannerImg: coverPreview,
+      format: deliveryType === 'برخط' ? 'آنلاین' : 'آفلاین ویدئویی',
+      deliveryType,
+      duration: duration.trim() || '۲۰ ساعت',
+      sessions: deliveryType === 'برخط' ? '۸ جلسه آنلاین زنده' : '۱۶ ویدئو آموزشی ضبط شده',
+      level: 'میانی',
+      price: numericPrice === 0 ? 'رایگان' : `${numericPrice.toLocaleString('fa-IR')} تومان`,
+      priceNum: numericPrice,
+      cert: 'گواهی مهارت پلاسما آکادمی',
+      instructorId: 'inst-custom',
+      instructorName: instructorName.trim(),
+      desc: desc.trim(),
+      audience: ['علاقه مندان و شاغلان تخصصی حوزه'],
+      syllabus: chapters.length ? chapters : [{ title: 'سرفصل جامع دوره', topics: ['آموزش عملی و پروژه محور'] }],
+      sampleLesson: {
+        title: `پیش نمایش: ${title.trim()}`,
+        summary: 'ارزیابی اولیه مفاهیم این دوره',
+        duration: '۵ دقیقه',
+        question: 'آیا آماده شروع این دوره مهارت محور هستید؟',
+        options: [
+          { label: 'بله، با تمرین عملی پیش می روم', correct: true, feedback: 'عالی! می توانید دوره را به سبد اضافه کنید.' },
+        ],
+      },
+      previewVideoUrl: previewVideoUrl.trim() || undefined,
+      badge: deliveryType === 'آفلاین ویدئویی' ? 'آفلاین ویدئویی' : 'برخط زنده',
+      status: 'pending',
+      salesCount: 0,
+    };
+
+    addCourse(newCourse);
+    setSubmittedMsg(`دوره «${newCourse.title}» با موفقیت ثبت شد و برای تایید نهایی به پنل مدیریت ارسال گردید.`);
+    setTitle('');
+    setDesc('');
+    setPreviewVideoUrl('');
+  };
+
+  const pendingCourses = courses.filter((c) => c.status === 'pending');
+  const totalSales = courses.reduce((sum, c) => sum + (c.salesCount || 0), 0);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+      <Reveal>
+        <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-3">
+            <span className="text-xs font-bold text-[var(--primary)]">پورتال مدرسان پلاسما آکادمی</span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold">بارگذاری و فروش دوره های برخط و آفلاین</h1>
+            <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
+              اساتید و متخصصان می توانند دوره های آنلاین زنده (برخط) یا بسته های ویدئویی ضبط شده (آفلاین) خود را ثبت کرده و پس از تایید آکادمی بفروشند.
+            </p>
+          </div>
+          <Link
+            to="/admin"
+            className="shrink-0 px-5 py-3 rounded-xl bg-white/10 border border-white/20 text-xs font-bold hover:bg-white/20 transition"
+          >
+            بررسی در پنل مدیریت ←
+          </Link>
+        </div>
+      </Reveal>
+
+      {/* Instructor KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center">
+            <BookOpen className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs text-[var(--muted)]">دوره های فعال در کاتالوگ</div>
+            <div className="text-xl font-extrabold">{courses.filter((c) => c.status !== 'pending').length}</div>
+          </div>
+        </div>
+        <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-[var(--navy)]/10 text-[var(--navy)] dark:text-white flex items-center justify-center">
+            <Clock className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs text-[var(--muted)]">دوره های در انتظار تایید</div>
+            <div className="text-xl font-extrabold">{pendingCourses.length}</div>
+          </div>
+        </div>
+        <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex items-center gap-4">
+          <div className="w-11 h-11 rounded-xl bg-[var(--success)]/15 text-[var(--success)] flex items-center justify-center">
+            <DollarSign className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs text-[var(--muted)]">کل ثبت نام ثبت شده</div>
+            <div className="text-xl font-extrabold">{totalSales} دانش پژوه</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Upload / Submit Form */}
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-5"
+        >
+          <div className="flex items-center gap-2 font-extrabold text-lg">
+            <PlusCircle className="w-5 h-5 text-[var(--primary)]" />
+            <span>ثبت و بارگذاری دوره جدید توسط استاد</span>
+          </div>
+
+          {submittedMsg && (
+            <div className="p-4 rounded-xl bg-[var(--success)]/10 border border-[var(--success)]/30 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
+              <span>{submittedMsg}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold mb-1">نام و نام خانوادگی استاد</label>
+              <input
+                type="text"
+                value={instructorName}
+                onChange={(e) => setInstructorName(e.target.value)}
+                placeholder="مثال: مهندس علیرضا محمدی"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">دپارتمان</label>
+              <select
+                value={dept}
+                onChange={(e) => setDept(e.target.value as Exclude<DepartmentId, 'all'>)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              >
+                <option value="engineering">فنی و مهندسی</option>
+                <option value="finance">مالی و حسابداری</option>
+                <option value="general">عمومی و دیجیتال</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold mb-1">عنوان دوره</label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="مثال: آموزش کاربردی Primavera P6 در پروژه های ساختمانی"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold mb-1">نوع ارائه دوره</label>
+              <select
+                value={deliveryType}
+                onChange={(e) => setDeliveryType(e.target.value as 'برخط' | 'آفلاین ویدئویی')}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              >
+                <option value="آفلاین ویدئویی">آفلاین ویدئویی (فروش پکیج)</option>
+                <option value="برخط">برخط (کلاس آنلاین زنده)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">مدت زمان کل</label>
+              <input
+                type="text"
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">قیمت فروش (تومان)</label>
+              <input
+                type="number"
+                value={priceNum}
+                onChange={(e) => setPriceNum(e.target.value)}
+                dir="ltr"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm font-mono"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold mb-1">توضیح و دستاوردهای دوره</label>
+            <textarea
+              rows={3}
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              placeholder="کارآموز پس از پایان این دوره چه مهارتی به دست می آورد؟"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold mb-1">سرفصل ها (هر فصل در یک خط)</label>
+            <textarea
+              rows={3}
+              value={syllabusText}
+              onChange={(e) => setSyllabusText(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold mb-1">آپلود تصویر کاور دوره</label>
+              <label className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg)] text-xs cursor-pointer hover:border-[var(--primary)]">
+                <Upload className="w-4 h-4 text-[var(--primary)]" />
+                <span>انتخاب تصویر از سیستم</span>
+                <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
+              </label>
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">لینک ویدئوی معرفی / آپارات (اختیاری)</label>
+              <input
+                type="url"
+                value={previewVideoUrl}
+                onChange={(e) => setPreviewVideoUrl(e.target.value)}
+                placeholder="https://www.aparat.com/..."
+                dir="ltr"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-3.5 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-bold text-sm transition"
+          >
+            ثبت دوره برای انتشار و فروش
+          </button>
+        </form>
+
+        {/* Instructor Submissions & Status */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+            <div className="flex items-center gap-2 font-extrabold text-base">
+              <GraduationCap className="w-5 h-5 text-[var(--primary)]" />
+              <span>دوره های در انتظار تایید مدیریت ({pendingCourses.length})</span>
+            </div>
+            {pendingCourses.length === 0 ? (
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                در حال حاضر دوره ای در صف انتظار نیست. پس از ثبت فرم، دوره شما اینجا و در پنل مدیریت برای تایید نمایش داده می شود.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {pendingCourses.map((c) => (
+                  <div key={c.id} className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[var(--primary)]">{c.deliveryType}</span>
+                      <span className="px-2 py-0.5 rounded bg-[var(--warning)]/15 text-[var(--warning)] font-bold">
+                        در انتظار تایید
+                      </span>
+                    </div>
+                    <div className="font-bold text-sm">{c.title}</div>
+                    <div className="text-xs text-[var(--muted)]">
+                      استاد: {c.instructorName || 'نامشخص'} • {c.price}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="p-6 rounded-2xl bg-[var(--navy)] text-white space-y-3">
+            <div className="flex items-center gap-2 font-bold text-sm">
+              <Video className="w-4 h-4 text-[var(--primary)]" />
+              <span>مزایای تدریس در پلاسما آکادمی</span>
+            </div>
+            <ul className="text-xs text-slate-300 space-y-2 leading-relaxed">
+              <li>• امکان فروش همزمان دوره های برخط (زنده) و بسته های آفلاین ویدئویی</li>
+              <li>• اتصال مستقیم به سبد خرید، کد تخفیف و صدور گواهینامه قابل استعلام</li>
+              <li>• معرفی و تبلیغ در تریبون، آپارات و اکوسیستم پلاسما</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

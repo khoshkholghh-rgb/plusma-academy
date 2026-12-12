@@ -1,0 +1,940 @@
+import {
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Download,
+  FileText,
+  Film,
+  Headphones,
+  Image as ImageIcon,
+  LayoutDashboard,
+  Plus,
+  RotateCcw,
+  Settings,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useAcademy } from '../context/AcademyContext';
+import { type Course, type DepartmentId } from '../data/academyData';
+
+type AdminTab = 'overview' | 'courses' | 'media' | 'articles' | 'podcasts' | 'settings';
+
+export function AdminPanelPage() {
+  const {
+    courses,
+    addCourse,
+    updateCourseStatus,
+    deleteCourse,
+    podcasts,
+    addPodcast,
+    deletePodcast,
+    videos,
+    addVideo,
+    deleteVideo,
+    articles,
+    addArticle,
+    toggleArticlePublish,
+    deleteArticle,
+    mediaAssets,
+    addMediaAsset,
+    deleteMediaAsset,
+    certificates,
+    addCertificate,
+    siteSettings,
+    updateSiteSettings,
+    coupons,
+    addCoupon,
+    resetAllCmsData,
+  } = useAcademy();
+
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [toast, setToast] = useState('');
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3500);
+  };
+
+  // Course form state
+  const [cTitle, setCTitle] = useState('');
+  const [cDept, setCDept] = useState<Exclude<DepartmentId, 'all'>>('engineering');
+  const [cDelivery, setCDelivery] = useState<'برخط' | 'آفلاین ویدئویی' | 'حضوری'>('آفلاین ویدئویی');
+  const [cPrice, setCPrice] = useState('12000000');
+  const [cDuration, setCDuration] = useState('۲۴ ساعت ویدئو + تمرین');
+  const [cDesc, setCDesc] = useState('');
+
+  // Article form state
+  const [aTitle, setATitle] = useState('');
+  const [aCat, setACat] = useState('فنی و مهندسی');
+  const [aExcerpt, setAExcerpt] = useState('');
+  const [aBody, setABody] = useState('');
+
+  // Podcast & Video form state
+  const [pTitle, setPTitle] = useState('');
+  const [pHost, setPHost] = useState('تیم پلاسما آکادمی');
+  const [pDuration, setPDuration] = useState('۱۵:۰۰');
+  const [pAudioUrl, setPAudioUrl] = useState('');
+  const [pSummary, setPSummary] = useState('');
+
+  const [vTitle, setVTitle] = useState('');
+  const [vDept, setVDept] = useState('فنی و مهندسی');
+  const [vDuration, setVDuration] = useState('۱۰:۰۰');
+  const [vAparat, setVAparat] = useState(siteSettings.aparatUrl);
+  const [vDesc, setVDesc] = useState('');
+
+  // Cert & Coupon & Settings state
+  const [certCode, setCertCode] = useState(`PA-1405-${Math.floor(1200 + Math.random() * 800)}`);
+  const [certStudent, setCertStudent] = useState('');
+  const [certCourse, setCertCourse] = useState(courses[0]?.title || '');
+  const [couponName, setCouponName] = useState('');
+  const [couponPct, setCouponPct] = useState('15');
+  const [settingsForm, setSettingsForm] = useState(siteSettings);
+
+  const deptLabelMap: Record<Exclude<DepartmentId, 'all'>, string> = {
+    engineering: 'فنی و مهندسی',
+    finance: 'مالی و حسابداری',
+    general: 'عمومی و دیجیتال',
+  };
+
+  const handleAddCourse = (e: FormEvent) => {
+    e.preventDefault();
+    if (!cTitle.trim() || !cDesc.trim()) return;
+    const priceNum = Math.max(0, Number(cPrice) || 0);
+    const course: Course = {
+      id: `admin-c-${Date.now()}`,
+      title: cTitle.trim(),
+      dept: cDept,
+      deptLabel: deptLabelMap[cDept],
+      bannerImg:
+        cDept === 'engineering'
+          ? '/img/dept-engineering.jpg'
+          : cDept === 'finance'
+          ? '/img/dept-finance.jpg'
+          : '/img/dept-general.jpg',
+      format: cDelivery === 'برخط' ? 'آنلاین' : cDelivery === 'حضوری' ? 'حضوری' : 'آفلاین ویدئویی',
+      deliveryType: cDelivery,
+      duration: cDuration.trim(),
+      sessions: 'مطابق سرفصل دوره',
+      level: 'میانی',
+      price: priceNum === 0 ? 'رایگان' : `${priceNum.toLocaleString('fa-IR')} تومان`,
+      priceNum,
+      cert: 'گواهی مهارت پلاسما آکادمی',
+      instructorId: 'inst-1',
+      desc: cDesc.trim(),
+      audience: ['متخصصان و دانش پژوهان حوزه'],
+      syllabus: [{ title: 'فصل اول: آموزش جامع', topics: ['مبانی، تمرین عملی و ارزیابی'] }],
+      sampleLesson: {
+        title: `نمونه درس: ${cTitle.trim()}`,
+        summary: cDesc.trim(),
+        duration: '۵ دقیقه',
+        question: 'آماده شروع این دوره هستید؟',
+        options: [{ label: 'بله، شروع می کنم', correct: true, feedback: 'عالی!' }],
+      },
+      status: 'published',
+      salesCount: 0,
+    };
+    addCourse(course);
+    setCTitle('');
+    setCDesc('');
+    notify(`دوره «${course.title}» با موفقیت منتشر شد.`);
+  };
+
+  const handleMediaUpload = (e: ChangeEvent<HTMLInputElement>, mediaType: 'image' | 'audio' | 'video') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        addMediaAsset({
+          id: `media-${Date.now()}`,
+          name: file.name,
+          type: mediaType,
+          url: reader.result,
+          sizeLabel: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+          uploadedAt: 'هم اکنون',
+        });
+        notify(`فایل «${file.name}» در کتابخانه رسانه ذخیره شد.`);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddArticle = (e: FormEvent) => {
+    e.preventDefault();
+    if (!aTitle.trim() || !aExcerpt.trim()) return;
+    addArticle({
+      id: `art-${Date.now()}`,
+      title: aTitle.trim(),
+      category: aCat,
+      author: 'مدیر محتوای پلاسما آکادمی',
+      readTime: '۵ دقیقه مطالعه',
+      date: '۱۴۰۵/۰۹/۱۲',
+      coverImg: '/img/dept-engineering.jpg',
+      excerpt: aExcerpt.trim(),
+      content: aBody
+        .split('\n')
+        .map((p) => p.trim())
+        .filter(Boolean),
+      published: true,
+    });
+    setATitle('');
+    setAExcerpt('');
+    setABody('');
+    notify('مقاله جدید در بخش مقالات منتشر شد.');
+  };
+
+  const handleAddPodcast = (e: FormEvent) => {
+    e.preventDefault();
+    if (!pTitle.trim()) return;
+    addPodcast({
+      id: `pod-${Date.now()}`,
+      title: pTitle.trim(),
+      host: pHost.trim(),
+      duration: pDuration.trim(),
+      durationSec: 900,
+      date: '۱۴۰۵/۰۹/۱۲',
+      category: 'تخصصی',
+      coverImg: '/img/dept-general.jpg',
+      audioUrl: pAudioUrl.trim(),
+      summary: pSummary.trim() || 'اپیزود تخصصی پلاسما آکادمی',
+    });
+    setPTitle('');
+    setPAudioUrl('');
+    setPSummary('');
+    notify('اپیزود پادکست جدید اضافه شد.');
+  };
+
+  const handleAddVideo = (e: FormEvent) => {
+    e.preventDefault();
+    if (!vTitle.trim()) return;
+    addVideo({
+      id: `vid-${Date.now()}`,
+      title: vTitle.trim(),
+      deptLabel: vDept,
+      duration: vDuration.trim(),
+      coverImg: '/img/dept-engineering.jpg',
+      videoUrl: '',
+      aparatUrl: vAparat.trim() || siteSettings.aparatUrl,
+      desc: vDesc.trim() || 'ویدئوی آموزشی پلاسما آکادمی',
+      isFree: true,
+    });
+    setVTitle('');
+    setVDesc('');
+    notify('ویدئوی آموزشی جدید به گالری رسانه اضافه شد.');
+  };
+
+  const handleExportJson = () => {
+    const payload = { courses, podcasts, videos, articles, certificates, coupons, siteSettings };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'plusma-academy-cms-backup.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('فایل پشتیبان JSON دانلود شد.');
+  };
+
+  const pendingCount = courses.filter((c) => c.status === 'pending').length;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      {/* Header */}
+      <div className="p-6 sm:p-8 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <span className="text-xs font-bold text-[var(--primary)]">پنل جامع مدیریت پلاسما آکادمی (CMS)</span>
+          <h1 className="text-2xl sm:text-3xl font-extrabold">مدیریت دوره ها، رسانه، مقالات و تنظیمات سایت</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold"
+          >
+            <Download className="w-4 h-4" />
+            <span>خروجی پشتیبان JSON</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              resetAllCmsData();
+              notify('داده های پنل مدیریت به حالت پیش فرض بازنشانی شد.');
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-white/20 text-xs font-semibold hover:bg-white/10"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>بازنشانی</span>
+          </button>
+        </div>
+      </div>
+
+      {toast && (
+        <div className="p-4 rounded-xl bg-[var(--success)]/15 border border-[var(--success)]/40 text-xs font-bold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-[var(--success)]" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
+        {(
+          [
+            { id: 'overview', label: 'نمای کلی', icon: LayoutDashboard },
+            { id: 'courses', label: `دوره ها (${courses.length})`, icon: BookOpen },
+            { id: 'media', label: `کتابخانه رسانه (${mediaAssets.length})`, icon: ImageIcon },
+            { id: 'articles', label: `مقالات (${articles.length})`, icon: FileText },
+            { id: 'podcasts', label: `پادکست و ویدئو (${podcasts.length + videos.length})`, icon: Headphones },
+            { id: 'settings', label: 'گواهی، تخفیف و تنظیمات', icon: Settings },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition ${
+                active
+                  ? 'bg-[var(--primary)] text-white shadow-sm'
+                  : 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--fg)]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB: OVERVIEW */}
+      {tab === 'overview' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+              <div className="text-xs text-[var(--muted)]">کل دوره ها</div>
+              <div className="text-2xl font-extrabold mt-1">{courses.length}</div>
+              <div className="text-[11px] text-[var(--primary)] mt-1">{pendingCount} دوره در انتظار تایید</div>
+            </div>
+            <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+              <div className="text-xs text-[var(--muted)]">مقالات منتشرشده</div>
+              <div className="text-2xl font-extrabold mt-1">{articles.filter((a) => a.published).length}</div>
+            </div>
+            <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+              <div className="text-xs text-[var(--muted)]">اپیزود پادکست و ویدئو</div>
+              <div className="text-2xl font-extrabold mt-1">{podcasts.length + videos.length}</div>
+            </div>
+            <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+              <div className="text-xs text-[var(--muted)]">گواهینامه های معتبر</div>
+              <div className="text-2xl font-extrabold mt-1">{certificates.length}</div>
+            </div>
+          </div>
+
+          {pendingCount > 0 && (
+            <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--primary)]/40 space-y-4">
+              <h2 className="font-extrabold text-base">دوره های ارسالی اساتید در انتظار تایید</h2>
+              {courses
+                .filter((c) => c.status === 'pending')
+                .map((c) => (
+                  <div key={c.id} className="p-4 rounded-xl bg-[var(--bg)] flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-bold text-sm">{c.title}</div>
+                      <div className="text-xs text-[var(--muted)]">
+                        استاد: {c.instructorName || 'نامشخص'} • {c.deliveryType} • {c.price}
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateCourseStatus(c.id, 'published');
+                          notify(`دوره «${c.title}» تایید و منتشر شد.`);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-[var(--success)] text-white text-xs font-bold"
+                      >
+                        تایید و انتشار
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteCourse(c.id)}
+                        className="px-3 py-2 rounded-xl border border-[var(--error)]/40 text-[var(--error)] text-xs font-bold"
+                      >
+                        رد و حذف
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: COURSES */}
+      {tab === 'courses' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleAddCourse} className="lg:col-span-5 p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+            <h2 className="font-extrabold text-base flex items-center gap-2">
+              <Plus className="w-4 h-4 text-[var(--primary)]" />
+              <span>افزودن دوره جدید</span>
+            </h2>
+            <input
+              type="text"
+              value={cTitle}
+              onChange={(e) => setCTitle(e.target.value)}
+              placeholder="عنوان دوره"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              required
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={cDept}
+                onChange={(e) => setCDept(e.target.value as Exclude<DepartmentId, 'all'>)}
+                className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold"
+              >
+                <option value="engineering">فنی و مهندسی</option>
+                <option value="finance">مالی و حسابداری</option>
+                <option value="general">عمومی و دیجیتال</option>
+              </select>
+              <select
+                value={cDelivery}
+                onChange={(e) => setCDelivery(e.target.value as 'برخط' | 'آفلاین ویدئویی' | 'حضوری')}
+                className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold"
+              >
+                <option value="آفلاین ویدئویی">آفلاین ویدئویی</option>
+                <option value="برخط">برخط (آنلاین)</option>
+                <option value="حضوری">حضوری</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                type="number"
+                value={cPrice}
+                onChange={(e) => setCPrice(e.target.value)}
+                placeholder="قیمت (تومان)"
+                dir="ltr"
+                className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+              />
+              <input
+                type="text"
+                value={cDuration}
+                onChange={(e) => setCDuration(e.target.value)}
+                placeholder="مدت دوره"
+                className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              />
+            </div>
+            <textarea
+              rows={3}
+              value={cDesc}
+              onChange={(e) => setCDesc(e.target.value)}
+              placeholder="توضیحات دوره..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              required
+            />
+            <button type="submit" className="w-full py-3 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
+              انتشار دوره در کاتالوگ
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-3">
+            {courses.map((c) => (
+              <div key={c.id} className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="font-bold text-[var(--primary)]">{c.deptLabel}</span>
+                    <span>• {c.deliveryType}</span>
+                    <span className={c.status === 'pending' ? 'text-[var(--warning)] font-bold' : 'text-[var(--success)] font-bold'}>
+                      • {c.status === 'pending' ? 'در انتظار تایید' : 'منتشرشده'}
+                    </span>
+                  </div>
+                  <div className="font-bold text-sm mt-0.5">{c.title}</div>
+                  <div className="text-xs text-[var(--muted)]">{c.price}</div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {c.status === 'pending' && (
+                    <button
+                      type="button"
+                      onClick={() => updateCourseStatus(c.id, 'published')}
+                      className="px-3 py-1.5 rounded-lg bg-[var(--success)] text-white text-xs font-bold"
+                    >
+                      تایید
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => deleteCourse(c.id)}
+                    className="p-2 rounded-lg text-[var(--muted)] hover:text-[var(--error)]"
+                    aria-label="حذف دوره"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: MEDIA LIBRARY */}
+      {tab === 'media' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <label className="p-5 rounded-2xl bg-[var(--card)] border-2 border-dashed border-[var(--border)] hover:border-[var(--primary)] cursor-pointer flex items-center gap-3">
+              <ImageIcon className="w-7 h-7 text-[var(--primary)]" />
+              <div>
+                <div className="font-bold text-sm">آپلود تصویر</div>
+                <div className="text-xs text-[var(--muted)]">JPG, PNG, WebP</div>
+              </div>
+              <input type="file" accept="image/*" onChange={(e) => handleMediaUpload(e, 'image')} className="hidden" />
+            </label>
+
+            <label className="p-5 rounded-2xl bg-[var(--card)] border-2 border-dashed border-[var(--border)] hover:border-[var(--primary)] cursor-pointer flex items-center gap-3">
+              <Headphones className="w-7 h-7 text-[var(--primary)]" />
+              <div>
+                <div className="font-bold text-sm">آپلود فایل صوتی (پادکست)</div>
+                <div className="text-xs text-[var(--muted)]">MP3, WAV, OGG</div>
+              </div>
+              <input type="file" accept="audio/*" onChange={(e) => handleMediaUpload(e, 'audio')} className="hidden" />
+            </label>
+
+            <label className="p-5 rounded-2xl bg-[var(--card)] border-2 border-dashed border-[var(--border)] hover:border-[var(--primary)] cursor-pointer flex items-center gap-3">
+              <Film className="w-7 h-7 text-[var(--primary)]" />
+              <div>
+                <div className="font-bold text-sm">آپلود فایل ویدئو</div>
+                <div className="text-xs text-[var(--muted)]">MP4, WebM</div>
+              </div>
+              <input type="file" accept="video/*" onChange={(e) => handleMediaUpload(e, 'video')} className="hidden" />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {mediaAssets.map((m) => (
+              <div key={m.id} className="rounded-2xl bg-[var(--card)] border border-[var(--border)] overflow-hidden flex flex-col justify-between">
+                <div className="h-36 bg-[var(--bg)] flex items-center justify-center overflow-hidden">
+                  {m.type === 'image' && <img src={m.url} alt={m.name} className="w-full h-full object-cover" />}
+                  {m.type === 'audio' && <audio src={m.url} controls className="w-11/12" />}
+                  {m.type === 'video' && <video src={m.url} controls className="w-full h-full object-cover" />}
+                </div>
+                <div className="p-3.5 flex items-center justify-between gap-2 text-xs">
+                  <div className="truncate">
+                    <div className="font-bold truncate">{m.name}</div>
+                    <div className="text-[11px] text-[var(--muted)]">{m.sizeLabel} • {m.uploadedAt}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => deleteMediaAsset(m.id)}
+                    className="p-1.5 text-[var(--muted)] hover:text-[var(--error)]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: ARTICLES */}
+      {tab === 'articles' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <form onSubmit={handleAddArticle} className="lg:col-span-5 p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+            <h2 className="font-extrabold text-base flex items-center gap-2">
+              <Upload className="w-4 h-4 text-[var(--primary)]" />
+              <span>انتشار مقاله جدید</span>
+            </h2>
+            <input
+              type="text"
+              value={aTitle}
+              onChange={(e) => setATitle(e.target.value)}
+              placeholder="عنوان مقاله"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              required
+            />
+            <input
+              type="text"
+              value={aCat}
+              onChange={(e) => setACat(e.target.value)}
+              placeholder="دسته بندی (مثلا کنترل کیفیت)"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+            />
+            <textarea
+              rows={2}
+              value={aExcerpt}
+              onChange={(e) => setAExcerpt(e.target.value)}
+              placeholder="خلاصه مقاله..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              required
+            />
+            <textarea
+              rows={4}
+              value={aBody}
+              onChange={(e) => setABody(e.target.value)}
+              placeholder="متن کامل مقاله (پاراگراف ها را با Enter جدا کنید)..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+            />
+            <button type="submit" className="w-full py-3 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
+              انتشار در صفحه مقالات
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-3">
+            {articles.map((art) => (
+              <div key={art.id} className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-[11px] text-[var(--primary)] font-bold">
+                    {art.category} • {art.published ? 'منتشرشده' : 'پیش نویس'}
+                  </div>
+                  <div className="font-bold text-sm mt-0.5">{art.title}</div>
+                  <div className="text-xs text-[var(--muted)]">{art.date}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleArticlePublish(art.id)}
+                    className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-semibold"
+                  >
+                    {art.published ? 'پیش نویس' : 'انتشار'}
+                  </button>
+                  <button type="button" onClick={() => deleteArticle(art.id)} className="p-2 text-[var(--muted)] hover:text-[var(--error)]">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: PODCASTS & VIDEOS */}
+      {tab === 'podcasts' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="space-y-4">
+            <form onSubmit={handleAddPodcast} className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+              <h2 className="font-extrabold text-base">افزودن اپیزود پادکست</h2>
+              <input
+                type="text"
+                value={pTitle}
+                onChange={(e) => setPTitle(e.target.value)}
+                placeholder="عنوان اپیزود"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                required
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={pHost}
+                  onChange={(e) => setPHost(e.target.value)}
+                  placeholder="مجری / تیم"
+                  className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+                />
+                <input
+                  type="text"
+                  value={pDuration}
+                  onChange={(e) => setPDuration(e.target.value)}
+                  placeholder="مدت (مثلا ۲۰:۰۰)"
+                  className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+                />
+              </div>
+              <input
+                type="url"
+                value={pAudioUrl}
+                onChange={(e) => setPAudioUrl(e.target.value)}
+                placeholder="لینک فایل صوتی MP3 (اختیاری)"
+                dir="ltr"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+              />
+              <textarea
+                rows={2}
+                value={pSummary}
+                onChange={(e) => setPSummary(e.target.value)}
+                placeholder="خلاصه اپیزود..."
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
+                افزودن پادکست
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              {podcasts.map((p) => (
+                <div key={p.id} className="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between text-xs">
+                  <div>
+                    <div className="font-bold">{p.title}</div>
+                    <div className="text-[var(--muted)]">{p.duration} • {p.host}</div>
+                  </div>
+                  <button type="button" onClick={() => deletePodcast(p.id)} className="text-[var(--muted)] hover:text-[var(--error)]">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <form onSubmit={handleAddVideo} className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+              <h2 className="font-extrabold text-base">افزودن ویدئوی آموزشی (آپارات / مستقیم)</h2>
+              <input
+                type="text"
+                value={vTitle}
+                onChange={(e) => setVTitle(e.target.value)}
+                placeholder="عنوان ویدئو"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                required
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={vDept}
+                  onChange={(e) => setVDept(e.target.value)}
+                  placeholder="دپارتمان"
+                  className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+                />
+                <input
+                  type="text"
+                  value={vDuration}
+                  onChange={(e) => setVDuration(e.target.value)}
+                  placeholder="مدت (مثلا ۱۴:۰۰)"
+                  className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+                />
+              </div>
+              <input
+                type="url"
+                value={vAparat}
+                onChange={(e) => setVAparat(e.target.value)}
+                placeholder="لینک آپارات ویدئو"
+                dir="ltr"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+              />
+              <textarea
+                rows={2}
+                value={vDesc}
+                onChange={(e) => setVDesc(e.target.value)}
+                placeholder="توضیح ویدئو..."
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-[var(--navy)] text-white text-xs font-bold">
+                افزودن ویدئو
+              </button>
+            </form>
+
+            <div className="space-y-2">
+              {videos.map((v) => (
+                <div key={v.id} className="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between text-xs">
+                  <div>
+                    <div className="font-bold">{v.title}</div>
+                    <div className="text-[var(--muted)]">{v.deptLabel} • {v.duration}</div>
+                  </div>
+                  <button type="button" onClick={() => deleteVideo(v.id)} className="text-[var(--muted)] hover:text-[var(--error)]">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SETTINGS, CERTS & COUPONS */}
+      {tab === 'settings' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="space-y-6">
+            {/* Issue Certificate */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!certStudent.trim() || !certCode.trim()) return;
+                addCertificate({
+                  code: certCode.trim().toUpperCase(),
+                  studentName: certStudent.trim(),
+                  courseTitle: certCourse,
+                  hours: 'تاییدشده آکادمی',
+                  issueDate: '۱۴۰۵/۰۹/۱۲',
+                  grade: 'عالی (۹۵ از ۱۰۰)',
+                  status: 'معتبر',
+                });
+                setCertStudent('');
+                setCertCode(`PA-1405-${Math.floor(1200 + Math.random() * 800)}`);
+                notify('گواهینامه جدید صادر شد و در صفحه استعلام فعال است.');
+              }}
+              className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
+            >
+              <h2 className="font-extrabold text-base flex items-center gap-2">
+                <Award className="w-4 h-4 text-[var(--primary)]" />
+                <span>صدور گواهینامه جدید</span>
+              </h2>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={certCode}
+                  onChange={(e) => setCertCode(e.target.value)}
+                  dir="ltr"
+                  className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                  required
+                />
+                <input
+                  type="text"
+                  value={certStudent}
+                  onChange={(e) => setCertStudent(e.target.value)}
+                  placeholder="نام دانش پژوه"
+                  className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+                  required
+                />
+              </div>
+              <select
+                value={certCourse}
+                onChange={(e) => setCertCourse(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              >
+                {courses.map((c) => (
+                  <option key={c.id} value={c.title}>{c.title}</option>
+                ))}
+              </select>
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
+                صدور گواهی قابل استعلام
+              </button>
+            </form>
+
+            {/* Coupons */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!couponName.trim()) return;
+                addCoupon(couponName, Math.min(90, Math.max(5, Number(couponPct) || 10)));
+                setCouponName('');
+                notify('کد تخفیف جدید فعال شد.');
+              }}
+              className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
+            >
+              <h2 className="font-extrabold text-base">مدیریت کدهای تخفیف</h2>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={couponName}
+                  onChange={(e) => setCouponName(e.target.value)}
+                  placeholder="کد (مثلا NORUZ25)"
+                  dir="ltr"
+                  className="flex-1 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+                <input
+                  type="number"
+                  value={couponPct}
+                  onChange={(e) => setCouponPct(e.target.value)}
+                  dir="ltr"
+                  className="w-20 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[var(--navy)] text-white text-xs font-bold">
+                  افزودن
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                {Object.entries(coupons).map(([code, pct]) => (
+                  <span key={code} className="px-2.5 py-1 rounded-lg bg-[var(--bg)] border border-[var(--border)] font-mono">
+                    {code} ({pct}٪)
+                  </span>
+                ))}
+              </div>
+            </form>
+          </div>
+
+          {/* Site Contact & Social Settings */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateSiteSettings(settingsForm);
+              notify('تنظیمات تماس، آپارات و شبکه های اجتماعی ذخیره شد.');
+            }}
+            className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
+          >
+            <h2 className="font-extrabold text-base">تنظیمات تماس، آپارات و سوشال مدیا</h2>
+            <div>
+              <label className="block text-[11px] font-bold mb-1">لینک کانال آپارات</label>
+              <input
+                type="url"
+                value={settingsForm.aparatUrl}
+                onChange={(e) => setSettingsForm({ ...settingsForm, aparatUrl: e.target.value })}
+                dir="ltr"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">اینستاگرام</label>
+                <input
+                  type="url"
+                  value={settingsForm.instagramUrl}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, instagramUrl: e.target.value })}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">تلگرام</label>
+                <input
+                  type="url"
+                  value={settingsForm.telegramUrl}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, telegramUrl: e.target.value })}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">لینکدین</label>
+                <input
+                  type="url"
+                  value={settingsForm.linkedinUrl}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, linkedinUrl: e.target.value })}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">یوتیوب</label>
+                <input
+                  type="url"
+                  value={settingsForm.youtubeUrl}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, youtubeUrl: e.target.value })}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">تلفن پشتیبانی</label>
+                <input
+                  type="text"
+                  value={settingsForm.phone}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">ایمیل</label>
+                <input
+                  type="email"
+                  value={settingsForm.email}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, email: e.target.value })}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold mb-1">نشانی</label>
+              <input
+                type="text"
+                value={settingsForm.address}
+                onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              />
+            </div>
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
+              ذخیره تنظیمات سایت
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

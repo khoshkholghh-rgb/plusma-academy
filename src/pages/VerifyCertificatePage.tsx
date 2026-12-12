@@ -1,15 +1,17 @@
 import { Award, CheckCircle2, Search, XCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { SAMPLE_CERTIFICATES, type CertificateRecord } from '../data/academyData';
+import { useAcademy } from '../context/AcademyContext';
+import { type CertificateRecord } from '../data/academyData';
 
 export function VerifyCertificatePage() {
+  const { certificates } = useAcademy();
   const [code, setCode] = useState('');
   const [result, setResult] = useState<CertificateRecord | 'not-found' | null>(null);
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
     const cleaned = code.trim().toUpperCase();
-    const found = SAMPLE_CERTIFICATES.find((c) => c.code.toUpperCase() === cleaned);
+    const found = certificates.find((c) => c.code.toUpperCase() === cleaned);
     setResult(found || 'not-found');
   };
 
@@ -45,7 +47,7 @@ export function VerifyCertificatePage() {
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
           <span>کدهای نمونه برای آزمایش:</span>
-          {SAMPLE_CERTIFICATES.map((c) => (
+          {certificates.slice(0, 4).map((c) => (
             <button
               key={c.code}
               type="button"

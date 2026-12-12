@@ -1,4 +1,4 @@
-import { Menu, Moon, ShoppingBag, Sun, User, X } from 'lucide-react';
+import { Menu, Moon, Settings, ShoppingBag, Sun, User, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { GLOBAL_NAV_LINKS } from '../data/academyData';
@@ -101,6 +101,15 @@ export function GlobalHeader({
           >
             <User className="w-3.5 h-3.5 text-[var(--primary)]" />
             <span>پنل کارآموز</span>
+          </Link>
+
+          <Link
+            to="/admin"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold hover:border-[var(--primary)] transition"
+            title="پنل مدیریت سایت (CMS)"
+          >
+            <Settings className="w-3.5 h-3.5 text-[var(--primary)]" />
+            <span>مدیریت</span>
           </Link>
 
           <button

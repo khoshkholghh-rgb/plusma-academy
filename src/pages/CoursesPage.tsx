@@ -2,17 +2,17 @@ import { ArrowLeft, CheckCircle2, Scale, Search, SlidersHorizontal } from 'lucid
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
-import { COURSES, type DepartmentId } from '../data/academyData';
+import { type DepartmentId } from '../data/academyData';
 
 export function CoursesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialDept = (searchParams.get('dept') as DepartmentId) || 'all';
   const [dept, setDept] = useState<DepartmentId>(initialDept);
-  const [format, setFormat] = useState<'all' | 'حضوری' | 'آنلاین'>('all');
+  const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'آفلاین ویدئویی' | 'برخط' | 'حضوری'>('all');
   const [sort, setSort] = useState<'default' | 'price-asc' | 'price-desc'>('default');
   const [query, setQuery] = useState('');
 
-  const { addToCart, compareIds, toggleCompare, setCompareOpen } = useAcademy();
+  const { publishedCourses, addToCart, compareIds, toggleCompare, setCompareOpen } = useAcademy();
 
   const handleDeptChange = (next: DepartmentId) => {
     setDept(next);
@@ -22,21 +22,24 @@ export function CoursesPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = COURSES.filter((c) => {
+    const list = publishedCourses.filter((c) => {
       const matchDept = dept === 'all' || c.dept === dept;
-      const matchFormat = format === 'all' || c.format.includes(format);
+      const matchDelivery =
+        deliveryFilter === 'all' ||
+        c.deliveryType === deliveryFilter ||
+        (deliveryFilter === 'برخط' && c.deliveryType === 'ترکیبی');
       const matchQ =
         !q ||
         c.title.toLowerCase().includes(q) ||
         c.desc.toLowerCase().includes(q) ||
         c.deptLabel.toLowerCase().includes(q);
-      return matchDept && matchFormat && matchQ;
+      return matchDept && matchDelivery && matchQ;
     });
 
     if (sort === 'price-asc') return [...list].sort((a, b) => a.priceNum - b.priceNum);
     if (sort === 'price-desc') return [...list].sort((a, b) => b.priceNum - a.priceNum);
     return list;
-  }, [dept, format, sort, query]);
+  }, [publishedCourses, dept, deliveryFilter, sort, query]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -78,13 +81,14 @@ export function CoursesPage() {
           <div className="md:col-span-4 flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-[var(--muted)] shrink-0" />
             <select
-              value={format}
-              onChange={(e) => setFormat(e.target.value as 'all' | 'حضوری' | 'آنلاین')}
+              value={deliveryFilter}
+              onChange={(e) => setDeliveryFilter(e.target.value as 'all' | 'آفلاین ویدئویی' | 'برخط' | 'حضوری')}
               className="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold"
             >
-              <option value="all">همه قالب ها (حضوری و آنلاین)</option>
-              <option value="حضوری">فقط حضوری (اصفهان)</option>
-              <option value="آنلاین">دارای امکان آنلاین</option>
+              <option value="all">همه نوع ها (برخط، ویدئویی، حضوری)</option>
+              <option value="آفلاین ویدئویی">فقط دوره های آفلاین ویدئویی</option>
+              <option value="برخط">دوره های برخط (آنلاین)</option>
+              <option value="حضوری">دوره های حضوری (اصفهان)</option>
             </select>
           </div>
 

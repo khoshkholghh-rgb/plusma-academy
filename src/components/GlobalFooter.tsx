@@ -1,7 +1,11 @@
+import { ExternalLink, PlaySquare } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useAcademy } from '../context/AcademyContext';
 import academyConfig from '../config/academy.config.json';
 
 export function GlobalFooter() {
+  const { siteSettings } = useAcademy();
+
   return (
     <footer className="bg-[var(--navy)] text-slate-200 mt-20 border-t border-white/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-8 text-sm">
@@ -33,38 +37,53 @@ export function GlobalFooter() {
           <p className="text-xs text-slate-300 leading-relaxed">
             پلاسما آکادمی بازوی آموزش اکوسیستم پلاسما است؛ محتوای تریبون، تجربه کلینیک، کنترل کیفیت و ابزارهای پلاسما زمینه آموزش و تمرین واقعی آن است.
           </p>
-          <div className="flex flex-wrap gap-4 text-xs font-semibold">
+
+          {/* Aparat & Social Media */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <a
-              href="https://plusmaco.ir/"
+              href={siteSettings.aparatUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[var(--primary)] hover:underline"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ED145B]/20 border border-[#ED145B]/40 text-xs font-bold text-white hover:bg-[#ED145B]/35 transition"
             >
-              خانه پلاسما ↗
+              <PlaySquare className="w-3.5 h-3.5 text-[#FF4B82]" />
+              <span>کانال آپارات</span>
             </a>
             <a
-              href="https://plusmagroup.ir"
+              href={siteSettings.instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[var(--primary)] hover:underline"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 text-xs text-slate-200 hover:bg-white/20 transition"
             >
-              گروه پلاسما ↗
+              <span>اینستاگرام</span>
+              <ExternalLink className="w-3 h-3" />
             </a>
             <a
-              href="https://plusmaco.ir/products/"
+              href={siteSettings.telegramUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-slate-300 hover:text-white"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 text-xs text-slate-200 hover:bg-white/20 transition"
             >
-              محصولات
+              <span>تلگرام</span>
+              <ExternalLink className="w-3 h-3" />
             </a>
             <a
-              href="https://plusmaco.ir/services/"
+              href={siteSettings.linkedinUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-slate-300 hover:text-white"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 text-xs text-slate-200 hover:bg-white/20 transition"
             >
-              خدمات
+              <span>لینکدین</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+            <a
+              href={siteSettings.youtubeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 text-xs text-slate-200 hover:bg-white/20 transition"
+            >
+              <span>یوتیوب</span>
+              <ExternalLink className="w-3 h-3" />
             </a>
           </div>
         </div>
@@ -76,21 +95,24 @@ export function GlobalFooter() {
             <Link to="/courses" className="block text-slate-300 hover:text-[var(--primary)]">
               کاتالوگ دوره ها
             </Link>
-            <Link to="/paths" className="block text-slate-300 hover:text-[var(--primary)]">
-              مسیرهای یادگیری
+            <Link to="/media" className="block text-slate-300 hover:text-[var(--primary)]">
+              پادکست و ویدئو
             </Link>
-            <Link to="/free-lessons" className="block text-slate-300 hover:text-[var(--primary)]">
-              آموزش رایگان
+            <Link to="/articles" className="block text-slate-300 hover:text-[var(--primary)]">
+              مقالات تخصصی
             </Link>
-            <Link to="/calendar" className="block text-slate-300 hover:text-[var(--primary)]">
-              تقویم آموزشی
+            <Link to="/instructor-portal" className="block text-slate-300 hover:text-[var(--primary)]">
+              پنل اساتید
             </Link>
             <Link to="/corporate" className="block text-slate-300 hover:text-[var(--primary)]">
               آموزش سازمانی
             </Link>
           </div>
           <div className="space-y-2">
-            <div className="font-bold text-sm text-white mb-2">شفافیت و ضوابط</div>
+            <div className="font-bold text-sm text-white mb-2">مدیریت و ضوابط</div>
+            <Link to="/admin" className="block text-[var(--primary)] font-bold hover:underline">
+              پنل مدیریت سایت (CMS)
+            </Link>
             <Link to="/verify" className="block text-slate-300 hover:text-[var(--primary)]">
               استعلام گواهینامه
             </Link>
@@ -121,22 +143,26 @@ export function GlobalFooter() {
           <div className="font-bold text-sm text-white mb-2">تماس و پشتیبانی {academyConfig.displayName}</div>
           <div className="text-slate-300">
             تلفن:{' '}
-            <a href={`tel:${academyConfig.contact.phone}`} className="text-white font-mono" dir="ltr">
-              {academyConfig.contact.phone}
+            <a href={`tel:${siteSettings.phone}`} className="text-white font-mono" dir="ltr">
+              {siteSettings.phone}
             </a>
           </div>
           <div className="text-slate-300">
             ایمیل:{' '}
-            <a
-              href={`mailto:${academyConfig.contact.email}`}
-              className="text-white font-mono"
-              dir="ltr"
-            >
-              {academyConfig.contact.email}
+            <a href={`mailto:${siteSettings.email}`} className="text-white font-mono" dir="ltr">
+              {siteSettings.email}
             </a>
           </div>
           <div className="text-slate-300 leading-relaxed">
-            نشانی: {academyConfig.contact.address}
+            نشانی: {siteSettings.address}
+          </div>
+          <div className="pt-2 flex flex-wrap gap-3 text-xs font-semibold">
+            <a href="https://plusmaco.ir/" target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] hover:underline">
+              خانه پلاسما ↗
+            </a>
+            <a href="https://plusmagroup.ir" target="_blank" rel="noopener noreferrer" className="text-[var(--primary)] hover:underline">
+              گروه پلاسما ↗
+            </a>
           </div>
         </div>
       </div>

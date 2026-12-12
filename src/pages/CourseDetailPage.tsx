@@ -2,13 +2,13 @@ import { ArrowRight, Award, BookOpen, CheckCircle2, Clock, HelpCircle, ShoppingB
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
-import { COURSES, INSTRUCTORS } from '../data/academyData';
+import { INSTRUCTORS } from '../data/academyData';
 
 export function CourseDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const course = COURSES.find((c) => c.id === id) || COURSES[0];
+  const { courses, addToCart } = useAcademy();
+  const course = courses.find((c) => c.id === id) || courses[0];
   const instructor = INSTRUCTORS.find((i) => i.id === course.instructorId);
-  const { addToCart } = useAcademy();
 
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
 
