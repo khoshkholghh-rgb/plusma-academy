@@ -1,16 +1,47 @@
-import { ArrowRight, Award, BookOpen, CheckCircle2, Clock, HelpCircle, ShoppingBag, Users } from 'lucide-react';
+import { ArrowRight, Award, BookOpen, Briefcase, CheckCircle2, Clock, HelpCircle, ShoppingBag, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { INSTRUCTORS } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 export function CourseDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { courses, addToCart } = useAcademy();
-  const course = courses.find((c) => c.id === id) || courses[0];
-  const instructor = INSTRUCTORS.find((i) => i.id === course.instructorId);
+  const { courses, jobs, addToCart } = useAcademy();
+  const course = courses.find((c) => c.id === id);
+  const instructor = course ? INSTRUCTORS.find((i) => i.id === course.instructorId) : undefined;
+  const relatedJobs = course ? jobs.filter((j) => j.relatedCourseId === course.id && j.status === 'active') : [];
 
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
+
+  usePageMeta({
+    title: course ? `${course.title} | پلاسما آکادمی` : 'دوره یافت نشد (404) | پلاسما آکادمی',
+    description: course ? course.desc : 'صفحه دوره مورد نظر یافت نشد.',
+    path: course ? `/courses/${course.id}` : '/404',
+    noindex: !course,
+    schema: course
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'Course',
+          name: course.title,
+          description: course.desc,
+          provider: { '@type': 'EducationalOrganization', name: 'Plusma Academy', url: 'https://academy.plusmaco.ir' },
+        }
+      : undefined,
+  });
+
+  if (!course) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
+        <div className="text-4xl font-extrabold text-[var(--primary)]">404</div>
+        <h1 className="text-2xl font-extrabold">دوره مورد نظر یافت نشد</h1>
+        <p className="text-xs text-[var(--muted)]">ممکن است نشانی تغییر کرده باشد یا دوره در حال بازنگری باشد.</p>
+        <Link to="/courses" className="inline-block px-6 py-3 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
+          مشاهده کاتالوگ دوره ها
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
@@ -175,6 +206,28 @@ export function CourseDetailPage() {
               <div className="font-extrabold text-base">{instructor.name}</div>
               <div className="text-xs text-[var(--muted)]">{instructor.role}</div>
               <p className="text-xs text-[var(--muted)] leading-relaxed pt-1">{instructor.experience}</p>
+            </div>
+          )}
+
+          {relatedJobs.length > 0 && (
+            <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--primary)]">
+                <Briefcase className="w-4 h-4" />
+                <span>فرصت های شغلی همسو با این مهارت ها</span>
+              </div>
+              {relatedJobs.map((job) => (
+                <Link
+                  key={job.id}
+                  to={`/jobs/${job.id}`}
+                  className="block p-3 rounded-xl bg-[var(--bg)] hover:border-[var(--primary)] border border-transparent transition text-xs"
+                >
+                  <div className="font-bold">{job.title}</div>
+                  <div className="text-[var(--muted)] mt-0.5">{job.city} • {job.collaborationType}</div>
+                </Link>
+              ))}
+              <p className="text-[11px] text-[var(--muted)]">
+                شرکت در دوره به معنای تضمین استخدام نیست؛ معرفی بر اساس ارزیابی شایستگی انجام می شود.
+              </p>
             </div>
           )}
         </aside>

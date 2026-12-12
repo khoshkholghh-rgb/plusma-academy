@@ -3,6 +3,7 @@ import {
   COURSES,
   DEFAULT_SITE_SETTINGS,
   INITIAL_ARTICLES,
+  INITIAL_JOBS,
   INITIAL_MEDIA_ASSETS,
   INITIAL_PODCASTS,
   INITIAL_VIDEOS,
@@ -10,12 +11,28 @@ import {
   type ArticleItem,
   type CertificateRecord,
   type Course,
+  type JobPosting,
   type MediaAsset,
   type PodcastEpisode,
   type SiteSettings,
   type VideoLesson,
 } from '../data/academyData';
 import { apiFetch, getAuthToken, setAuthToken } from '../lib/api';
+
+export interface ResumeData {
+  fullName: string;
+  headline: string;
+  city: string;
+  phone: string;
+  email: string;
+  summary: string;
+  education: string;
+  experience: string;
+  skills: string[];
+  targetRole: string;
+  collaborationType: string;
+  visibleToEmployers: boolean;
+}
 
 export interface AuthUser {
   id: string;
@@ -67,6 +84,12 @@ interface AcademyContextValue {
   coupons: Record<string, number>;
   addCoupon: (code: string, pct: number) => Promise<void>;
   loadAdminOverview: () => Promise<void>;
+  // V2 Career & Resume
+  jobs: JobPosting[];
+  resumeData: ResumeData;
+  updateResumeData: (next: ResumeData) => void;
+  myApplications: Array<{ trackingCode: string; jobTitle: string; status: string; date: string }>;
+  addMyApplication: (app: { trackingCode: string; jobTitle: string; status: string; date: string }) => void;
   // Cart & Compare & Student
   cartIds: string[];
   cartCourses: Course[];
@@ -139,6 +162,73 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [cartOpen, setCartOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
 
+  const [jobs, setJobs] = useState<JobPosting[]>(INITIAL_JOBS);
+  const [resumeData, setResumeData] = useState<ResumeData>(() => {
+    try {
+      const saved = localStorage.getItem('pa_v2_resume');
+      return saved
+        ? JSON.parse(saved)
+        : {
+            fullName: '',
+            headline: 'کارشناس مهندسی و مالی ساخت',
+            city: 'اصفهان',
+            phone: '',
+            email: '',
+            summary: '',
+            education: '',
+            experience: '',
+            skills: ['Excel پیشرفته', 'کنترل هزینه', 'WBS'],
+            targetRole: 'کارشناس کنترل پروژه',
+            collaborationType: 'تمام وقت',
+            visibleToEmployers: false,
+          };
+    } catch {
+      return {
+        fullName: '',
+        headline: '',
+        city: 'اصفهان',
+        phone: '',
+        email: '',
+        summary: '',
+        education: '',
+        experience: '',
+        skills: ['Excel پیشرفته'],
+        targetRole: '',
+        collaborationType: 'تمام وقت',
+        visibleToEmployers: false,
+      };
+    }
+  });
+  const [myApplications, setMyApplications] = useState<Array<{ trackingCode: string; jobTitle: string; status: string; date: string }>>(() => {
+    try {
+      const saved = localStorage.getItem('pa_v2_apps');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const updateResumeData = (next: ResumeData) => {
+    setResumeData(next);
+    try {
+      localStorage.setItem('pa_v2_resume', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const addMyApplication = (app: { trackingCode: string; jobTitle: string; status: string; date: string }) => {
+    setMyApplications((prev) => {
+      const next = [app, ...prev];
+      try {
+        localStorage.setItem('pa_v2_apps', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
   // Bootstrap from backend API
   const bootstrap = useCallback(async () => {
     try {
@@ -147,6 +237,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         podcasts: PodcastEpisode[];
         videos: VideoLesson[];
         articles: ArticleItem[];
+        jobs?: JobPosting[];
         siteSettings: SiteSettings;
         payment: PaymentInfo;
         user: AuthUser | null;
@@ -159,6 +250,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       setPodcasts(data.podcasts);
       setVideos(data.videos);
       setArticles(data.articles);
+      if (data.jobs) setJobs(data.jobs);
       setSiteSettings(data.siteSettings);
       setPaymentInfo(data.payment);
       if (data.user) {
@@ -416,7 +508,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
 
   const checkoutOrder = async (payload: { fullName: string; phone: string; mode: string }) => {
     const res = await apiFetch<{
-      order: { id: string; authority: string };
+      order: { id: string; authority: string; orderToken?: string };
       paymentUrl: string | null;
       isSandbox: boolean;
     }>('/api/payments/checkout', {
@@ -435,7 +527,11 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     // Sandbox verification
     const verify = await apiFetch<{ verified: boolean; refId: string }>('/api/payments/verify', {
       method: 'POST',
-      body: JSON.stringify({ orderId: res.order.id, authority: res.order.authority }),
+      body: JSON.stringify({
+        orderId: res.order.id,
+        authority: res.order.authority,
+        orderToken: res.order.orderToken,
+      }),
     });
 
     if (verify.verified) {
@@ -516,6 +612,11 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         coupons,
         addCoupon,
         loadAdminOverview,
+        jobs,
+        resumeData,
+        updateResumeData,
+        myApplications,
+        addMyApplication,
         cartIds,
         cartCourses,
         addToCart,

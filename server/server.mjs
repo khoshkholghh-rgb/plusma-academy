@@ -23,16 +23,42 @@ const DB_FILE = path.join(DATA_DIR, 'db.json');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
+import crypto from 'node:crypto';
+
 function loadDb() {
   if (!fs.existsSync(DB_FILE)) {
     const initial = createInitialDb();
     fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), 'utf8');
     return initial;
   }
-  return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  const seed = createInitialDb();
+  parsed.jobs = parsed.jobs || seed.jobs;
+  parsed.jobApplications = parsed.jobApplications || [];
+  parsed.talentRequests = parsed.talentRequests || [];
+  parsed.generalRequests = parsed.generalRequests || [];
+  return parsed;
 }
 
 let db = loadDb();
+
+const authAttempts = new Map();
+function authRateLimit(req, res, next) {
+  const ip = req.ip || 'unknown';
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const entry = authAttempts.get(ip) || { count: 0, resetAt: now + windowMs };
+  if (now > entry.resetAt) {
+    entry.count = 0;
+    entry.resetAt = now + windowMs;
+  }
+  entry.count += 1;
+  authAttempts.set(ip, entry);
+  if (entry.count > 25) {
+    return res.status(429).json({ error: 'تعداد تلاش های ورود بیش از حد مجاز است. لطفا کمی بعد تلاش کنید.' });
+  }
+  next();
+}
 
 function saveDb() {
   const tmp = `${DB_FILE}.tmp`;
@@ -88,6 +114,7 @@ app.get('/api/bootstrap', (req, res) => {
     podcasts: db.podcasts,
     videos: db.videos,
     articles: db.articles.filter((a) => a.published),
+    jobs: (db.jobs || []).filter((j) => j.status === 'active'),
     siteSettings: db.siteSettings,
     payment: getPaymentConfig(),
     user: user ? { id: user.id, name: user.name, email: user.email, role: user.role } : null,
@@ -97,7 +124,7 @@ app.get('/api/bootstrap', (req, res) => {
 });
 
 // Auth Routes
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', authRateLimit, (req, res) => {
   const { email, password } = req.body || {};
   const found = db.users.find((u) => u.email.toLowerCase() === String(email || '').trim().toLowerCase());
   if (!found || !verifyPassword(String(password || ''), found.passwordHash)) {
@@ -249,9 +276,11 @@ app.post('/api/payments/checkout', async (req, res) => {
       mobile: phone,
     });
 
+    const orderToken = crypto.randomBytes(24).toString('hex');
     const order = {
       id: orderId,
       userId: user?.id || null,
+      orderToken,
       fullName: String(fullName || '').trim(),
       phone: String(phone || '').trim(),
       mode: mode || 'حضوری',
@@ -269,7 +298,7 @@ app.post('/api/payments/checkout', async (req, res) => {
     saveDb();
 
     res.status(201).json({
-      order,
+      order: { id: order.id, authority: order.authority, orderToken },
       paymentUrl: gw.paymentUrl,
       isSandbox: gw.isSandbox,
     });
@@ -280,12 +309,20 @@ app.post('/api/payments/checkout', async (req, res) => {
 
 app.post('/api/payments/verify', async (req, res) => {
   try {
-    const { orderId, authority } = req.body || {};
+    const { orderId, authority, orderToken } = req.body || {};
     const order = db.orders.find((o) => o.id === orderId);
     if (!order) return res.status(404).json({ error: 'سفارش یافت نشد.' });
 
+    const user = extractAuthUser(req);
+    const isOwner =
+      (order.orderToken && orderToken && order.orderToken === orderToken) ||
+      (order.userId && user?.id && order.userId === user.id);
+    if (!isOwner) {
+      return res.status(403).json({ error: 'عدم دسترسی به تایید این سفارش.' });
+    }
+
     if (order.status === 'paid') {
-      return res.json({ verified: true, order });
+      return res.json({ verified: true, order: { id: order.id, status: order.status, refId: order.refId } });
     }
 
     const result = await verifyPaymentRequest({ order, authority });
@@ -297,24 +334,104 @@ app.post('/api/payments/verify', async (req, res) => {
     order.refId = result.refId;
     order.paidAt = new Date().toISOString();
 
-    // Increment course sales
     db.courses = db.courses.map((c) =>
       order.courseIds.includes(c.id) ? { ...c, salesCount: (c.salesCount || 0) + 1 } : c
     );
 
-    // Unlock courses for logged-in user
-    const user = extractAuthUser(req);
-    const targetUserId = user?.id || order.userId;
+    const targetUserId = order.userId || user?.id;
     if (targetUserId) {
       const existing = db.enrollments[targetUserId] || [];
       db.enrollments[targetUserId] = Array.from(new Set([...existing, ...order.courseIds]));
     }
     saveDb();
 
-    res.json({ verified: true, order, refId: result.refId });
+    res.json({ verified: true, order: { id: order.id, status: order.status }, refId: result.refId });
   } catch (err) {
     res.status(500).json({ error: err.message || 'خطا در تایید پرداخت' });
   }
+});
+
+// ==================== V2 CAREER, JOBS & EMPLOYERS ====================
+app.get('/api/jobs', (_req, res) => {
+  res.json({ jobs: (db.jobs || []).filter((j) => j.status === 'active') });
+});
+
+app.post('/api/jobs/:id/apply', (req, res) => {
+  const job = (db.jobs || []).find((j) => j.id === req.params.id && j.status === 'active');
+  if (!job) return res.status(404).json({ error: 'فرصت شغلی فعال یافت نشد.' });
+  const { fullName, phone, email, summary, consent } = req.body || {};
+  if (!fullName?.trim() || !phone?.trim() || !consent) {
+    return res.status(400).json({ error: 'نام، شماره تماس و رضایت ارسال رزومه الزامی است.' });
+  }
+  const duplicate = (db.jobApplications || []).some(
+    (a) => a.jobId === job.id && a.phone === phone.trim()
+  );
+  if (duplicate) {
+    return res.status(409).json({ error: 'قبلا برای این فرصت شغلی درخواست ثبت کرده اید.' });
+  }
+  const trackingCode = `APP-${Date.now().toString().slice(-6)}`;
+  const appRecord = {
+    id: `app-${Date.now()}`,
+    trackingCode,
+    jobId: job.id,
+    jobTitle: job.title,
+    fullName: fullName.trim(),
+    phone: phone.trim(),
+    email: String(email || '').trim(),
+    summary: String(summary || '').trim(),
+    status: 'ثبت شده',
+    createdAt: new Date().toISOString(),
+  };
+  db.jobApplications.unshift(appRecord);
+  saveDb();
+  res.status(201).json({ application: appRecord });
+});
+
+app.post('/api/career/general-request', (req, res) => {
+  const { fullName, phone, targetRole, city, experience, consent } = req.body || {};
+  if (!fullName?.trim() || !phone?.trim() || !targetRole?.trim() || !consent) {
+    return res.status(400).json({ error: 'نام، موبایل، عنوان شغلی و تایید رضایت الزامی است.' });
+  }
+  const trackingCode = `CAR-${Date.now().toString().slice(-6)}`;
+  const record = {
+    id: `gen-${Date.now()}`,
+    trackingCode,
+    fullName: fullName.trim(),
+    phone: phone.trim(),
+    targetRole: targetRole.trim(),
+    city: String(city || 'اصفهان').trim(),
+    experience: String(experience || '').trim(),
+    status: 'در حال بررسی',
+    createdAt: new Date().toISOString(),
+  };
+  db.generalRequests.unshift(record);
+  saveDb();
+  res.status(201).json({ request: record });
+});
+
+app.post('/api/employers/requests', (req, res) => {
+  const { organization, contactName, phone, jobTitle, headcount, city, skills, visibility } = req.body || {};
+  if (!organization?.trim() || !contactName?.trim() || !phone?.trim() || !jobTitle?.trim()) {
+    return res.status(400).json({ error: 'نام سازمان، رابط، شماره تماس و عنوان شغلی الزامی است.' });
+  }
+  const trackingCode = `EMP-${Date.now().toString().slice(-6)}`;
+  const record = {
+    id: `emp-${Date.now()}`,
+    trackingCode,
+    organization: organization.trim(),
+    contactName: contactName.trim(),
+    phone: phone.trim(),
+    jobTitle: jobTitle.trim(),
+    headcount: Number(headcount) || 1,
+    city: String(city || 'اصفهان').trim(),
+    skills: String(skills || '').trim(),
+    visibility: visibility || 'انتشار عمومی',
+    stage: 'بررسی کارشناس پلاسما',
+    createdAt: new Date().toISOString(),
+  };
+  db.talentRequests.unshift(record);
+  saveDb();
+  res.status(201).json({ request: record });
 });
 
 // Student Progress
@@ -361,6 +478,10 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
     siteSettings: db.siteSettings,
     orders: db.orders,
     corporateInquiries: db.corporateInquiries,
+    jobs: db.jobs || [],
+    jobApplications: db.jobApplications || [],
+    talentRequests: db.talentRequests || [],
+    generalRequests: db.generalRequests || [],
     payment: getPaymentConfig(),
   });
 });

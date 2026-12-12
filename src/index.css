@@ -1,38 +1,50 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/Vazirmatn-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --bg: #F4F5F7;
+  --bg: #F7F8F5;
   --card: #FFFFFF;
   --fg: #142B3B;
-  --muted: #5B6876;
+  --muted: #52606D;
   --border: rgba(20, 43, 59, 0.12);
   --navy: #142B3B;
   --navy-deep: #0E1F2C;
-  --primary: #F7931E;
-  --primary-hover: #E07E0B;
+  --primary: #17665A;
+  --primary-hover: #125248;
   --primary-fg: #FFFFFF;
-  --accent: #142B3B;
-  --success: #16a34a;
-  --warning: #d97706;
-  --error: #dc2626;
+  --gold: #D4AF37;
+  --gold-text: #8F6B13;
+  --accent: #17665A;
+  --success: #17665A;
+  --warning: #C58A17;
+  --error: #DC2626;
 }
 
 .dark {
-  --bg: #0B1720;
-  --card: #122432;
+  --bg: #08131B;
+  --card: #0F212E;
   --fg: #F1F5F9;
   --muted: #9FB0C2;
   --border: rgba(241, 245, 249, 0.12);
   --navy: #0F212E;
   --navy-deep: #08131B;
-  --primary: #F7931E;
-  --primary-hover: #FFA63B;
-  --primary-fg: #142B3B;
-  --accent: #F7931E;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --error: #ef4444;
+  --primary: #1F8A79;
+  --primary-hover: #26A18E;
+  --primary-fg: #FFFFFF;
+  --gold: #E2B65A;
+  --gold-text: #E2B65A;
+  --accent: #E2B65A;
+  --success: #22C55E;
+  --warning: #F59E0B;
+  --error: #EF4444;
 }
 
 html {
@@ -69,4 +81,43 @@ section[id] {
   top: 14px;
   outline: 2px solid var(--fg);
   outline-offset: 2px;
+}
+
+/* 3D Competency & Career Bridge */
+.scene-3d {
+  perspective: 1100px;
+}
+
+.card-3d {
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.layer-3d-float {
+  transform: translateZ(24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .card-3d {
+    transform: none !important;
+    transition: none !important;
+  }
+  .layer-3d-float {
+    transform: none !important;
+  }
+}
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
 }
