@@ -505,36 +505,36 @@ export const INITIAL_PODCASTS: PodcastEpisode[] = [
     id: 'pod-1',
     title: 'اپیزود ۱: چرا کنترل کیفیت در کارگاه از طراحی مهم تر است؟',
     host: 'تیم مهندسی پلاسما آکادمی',
-    duration: '۱۸:۴۰',
-    durationSec: 1120,
+    duration: '۰۱:۰۴',
+    durationSec: 64,
     date: '۱۴۰۵/۰۹/۱۲',
     category: 'فنی و مهندسی',
     coverImg: '/img/dept-engineering.jpg',
-    audioUrl: '',
+    audioUrl: '/media/podcasts/pod-1.mp3',
     summary: 'گفت وگو درباره هزینه های پنهان دوباره کاری در پروژه های ساختمانی و نقش چک لیست های پارامتریک در پیشگیری از خطا.',
   },
   {
     id: 'pod-2',
     title: 'اپیزود ۲: خطاهای رایج پیمانکاران در سامانه مودیان و ماده ۳۸',
     host: 'تیم مالی و مالیاتی پلاسما',
-    duration: '۲۲:۱۵',
-    durationSec: 1335,
+    duration: '۰۰:۵۱',
+    durationSec: 51,
     date: '۱۴۰۵/۰۹/۰۸',
     category: 'مالی و مالیاتی',
     coverImg: '/img/dept-finance.jpg',
-    audioUrl: '',
+    audioUrl: '/media/podcasts/pod-2.mp3',
     summary: 'بررسی پرونده های واقعی جرایم مالیاتی و نحوه مستندسازی صحیح صورت وضعیت ها برای اخذ مفاصاحساب بیمه.',
   },
   {
     id: 'pod-3',
     title: 'اپیزود ۳: از فایل اکسل پراکنده تا داشبورد تصمیم گیری مدیر پروژه',
     host: 'واحد تحلیل داده آکادمی',
-    duration: '۱۵:۲۰',
-    durationSec: 920,
+    duration: '۰۰:۴۳',
+    durationSec: 43,
     date: '۱۴۰۵/۰۹/۰۲',
     category: 'دیجیتال و داده',
     coverImg: '/img/dept-general.jpg',
-    audioUrl: '',
+    audioUrl: '/media/podcasts/pod-3.mp3',
     summary: 'چگونه گزارش های روزانه کارگاه و مالی را با INDEX MATCH و Pivot Table به یک داشبورد زنده تبدیل کنیم.',
   },
 ];
@@ -544,9 +544,9 @@ export const INITIAL_VIDEOS: VideoLesson[] = [
     id: 'vid-1',
     title: 'تحلیل عملی صورت وضعیت موقت و کسور قانونی',
     deptLabel: 'فنی و مهندسی',
-    duration: '۱۴:۳۰',
+    duration: '۰۰:۳۲',
     coverImg: '/img/dept-engineering.jpg',
-    videoUrl: '',
+    videoUrl: '/media/videos/vid-1.mp4',
     aparatUrl: 'https://www.aparat.com/plusmaacademy',
     desc: 'گام به گام بررسی ستون های صورت وضعیت، تعدیل و جلوگیری از کسر مضاعف پیش پرداخت.',
     isFree: true,
@@ -555,9 +555,9 @@ export const INITIAL_VIDEOS: VideoLesson[] = [
     id: 'vid-2',
     title: 'نکات طلایی لایحه نویسی مالیاتی برای پیمانکاران',
     deptLabel: 'مالی و حسابداری',
-    duration: '۱۹:۱۰',
+    duration: '۰۰:۲۹',
     coverImg: '/img/dept-finance.jpg',
-    videoUrl: '',
+    videoUrl: '/media/videos/vid-2.mp4',
     aparatUrl: 'https://www.aparat.com/plusmaacademy',
     desc: 'ساختار یک لایحه دفاعیه مستند بر اساس اسناد حسابداری و قراردادهای پیمانکاری.',
     isFree: true,
@@ -566,12 +566,48 @@ export const INITIAL_VIDEOS: VideoLesson[] = [
     id: 'vid-3',
     title: 'ترفندهای INDEX MATCH و XLOOKUP در جداول قیمت مصالح',
     deptLabel: 'عمومی و دیجیتال',
-    duration: '۱۲:۴۵',
+    duration: '۰۰:۲۸',
     coverImg: '/img/dept-general.jpg',
-    videoUrl: '',
+    videoUrl: '/media/videos/vid-3.mp4',
     aparatUrl: 'https://www.aparat.com/plusmaacademy',
     desc: 'جست وجوی سریع چندشرطی و خودکارسازی برآورد هزینه ها در اکسل.',
     isFree: true,
+  },
+];
+
+export interface SlideDeckItem {
+  id: string;
+  title: string;
+  deptLabel: string;
+  slidesCount: number;
+  fileUrl: string;
+  desc: string;
+}
+
+export const SLIDE_DECKS: SlideDeckItem[] = [
+  {
+    id: 'deck-qc',
+    title: 'چک لیست کنترل کیفیت کارگاهی و بازرسی ITP',
+    deptLabel: 'فنی و مهندسی',
+    slidesCount: 4,
+    fileUrl: '/media/slides/qc-building-deck.pptx',
+    desc: 'اسلایدهای آموزشی برندشده با لوگوی پلاسما آکادمی شامل نقاط توقف بتن ریزی، NCR و مسیر شغلی QC.',
+  },
+  {
+    id: 'deck-tax',
+    title: 'نقشه راه مالیات پیمانکاران و ماده ۳۸ تامین اجتماعی',
+    deptLabel: 'مالی و مالیاتی',
+    slidesCount: 4,
+    fileUrl: '/media/slides/tax-contractors-deck.pptx',
+    desc: 'مرجع سریع سامانه مودیان، تفکیک قراردادهای ماده ۳۸ و اصول تنظیم لایحه دفاعیه.',
+  },
+  {
+    id: 'deck-excel',
+    title: 'طراحی داشبورد مدیریتی پروژه در اکسل',
+    deptLabel: 'دیجیتال و داده',
+    slidesCount: 4,
+    fileUrl: '/media/slides/excel-dashboard-deck.pptx',
+    desc: 'معماری داده پاک، فرمول نویسی INDEX MATCH و ساختار KPIهای مدیر پروژه.',
   },
 ];
 
