@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { DEPARTMENTS, LEARNING_STEPS, type Course, type DepartmentId } from '../data/academyData';
 
@@ -604,7 +605,8 @@ export function LearningPathsPage() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {DEPARTMENTS.map((d) => (
-            <div key={d.id} className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-5">
+            <Tilt3DCard key={d.id}>
+              <div className="h-full p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-5">
               <div className="space-y-4">
                 <div>
                   <h3 className="font-extrabold text-lg">{d.title}</h3>
@@ -635,7 +637,8 @@ export function LearningPathsPage() {
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </Link>
               </div>
-            </div>
+              </div>
+            </Tilt3DCard>
           ))}
         </div>
       </section>

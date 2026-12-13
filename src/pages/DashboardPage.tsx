@@ -1,9 +1,33 @@
-import { Award, BookOpen, Briefcase, CheckCircle2, FileText, ShoppingBag, Sparkles } from 'lucide-react';
+import { Award, BookOpen, Briefcase, CheckCircle2, FileText, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
+import { Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { usePageMeta } from '../lib/seo';
+
+const STUDENT_BENEFITS = [
+  {
+    icon: BookOpen,
+    title: 'دسترسی همیشگی به دوره‌ها و تمرین‌ها',
+    desc: 'تماشای ویدئوها، دانلود چک‌لیست‌های واقعی کارگاه و پیگیری درصد پیشرفت در هر دوره.',
+  },
+  {
+    icon: TrendingUp,
+    title: 'تحلیل شکاف مهارتی (Skill Gap)',
+    desc: 'مقایسه خودکار مهارت‌های رزومه شما با نیاز واقعی فرصت‌های شغلی و پیشنهاد دوره مکمل.',
+  },
+  {
+    icon: Award,
+    title: 'گواهینامه معتبر قابل استعلام',
+    desc: 'دریافت گواهی پایان دوره با کد رهگیری رسمی پلاسما آکادمی برای ارائه به کارفرمایان.',
+  },
+  {
+    icon: Briefcase,
+    title: 'اتصال مستقیم به فرصت‌های شغلی',
+    desc: 'ساخت رزومه استاندارد پلاسما و ارسال مستقیم درخواست برای پروژه‌ها و شرکت‌های همکار.',
+  },
+] as const;
 
 export function DashboardPage() {
   const {
@@ -59,7 +83,7 @@ export function DashboardPage() {
 
   if (!user) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
         {paymentBanner && (
           <div
             className={`max-w-md mx-auto p-4 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3 ${
@@ -74,10 +98,41 @@ export function DashboardPage() {
             </button>
           </div>
         )}
-        <AuthGate
-          requiredRoles={['student', 'instructor', 'employer', 'admin']}
-          title="ورود و ثبت نام کارآموز / کارجو"
-          subtitle="برای دسترسی به دوره های من، آزمون، گواهینامه و پیگیری درخواست های شغلی با پیامک (OTP) یا ایمیل وارد شوید."
+
+        <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary)]">
+            <Sparkles className="w-4 h-4" />
+            <span>پنل یکپارچه یادگیری و اشتغال</span>
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-extrabold">پورتال کارآموز و کارجو پلاسما آکادمی</h1>
+          <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
+            تمام دوره‌ها، پیشرفت یادگیری، گواهینامه‌های معتبر و فرصت‌های شغلی مرتبط با مهارت‌های خود را در یک داشبورد هوشمند دنبال کنید.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {STUDENT_BENEFITS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Tilt3DCard key={item.title}>
+                  <div className="h-full p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+                    <div className="w-11 h-11 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <h2 className="font-extrabold text-base">{item.title}</h2>
+                    <p className="text-xs text-[var(--muted)] leading-relaxed">{item.desc}</p>
+                  </div>
+                </Tilt3DCard>
+              );
+            })}
+          </div>
+
+          <div className="lg:col-span-5">
+            <AuthGate
+              requiredRoles={['student', 'instructor', 'employer', 'admin']}
+              title="ورود و ثبت نام کارآموز / کارجو"
+              subtitle="برای دسترسی به دوره‌های من، گواهینامه و پیگیری درخواست‌های شغلی وارد شوید."
           allowRegister
           defaultRegisterRole="student"
         >

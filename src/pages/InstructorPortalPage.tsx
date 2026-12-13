@@ -1,21 +1,85 @@
-import { BookOpen, CheckCircle2, Clock, DollarSign, GraduationCap, PlusCircle, Upload, Video } from 'lucide-react';
+import { BarChart3, BookOpen, CheckCircle2, Clock, DollarSign, GraduationCap, PlusCircle, Sparkles, Upload, Users, Video } from 'lucide-react';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { AuthGate } from '../components/AuthGate';
-import { Reveal } from '../components/MotionPrimitives';
+import { Reveal, Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { type Course, type DepartmentId } from '../data/academyData';
 
+const INSTRUCTOR_BENEFITS = [
+  {
+    icon: Video,
+    title: 'انتشار دوره برخط و آفلاین ویدئویی',
+    desc: 'زیرساخت اختصاصی میزبانی ویدئو، جلسات زنده و فایل‌های تمرینی کارگاهی بدون دغدغه فنی.',
+  },
+  {
+    icon: Users,
+    title: 'دسترسی به جامعه مهندسان و مدیران مالی',
+    desc: 'معرفی دوره‌های شما به مخاطبان هدفمند اکوسیستم پلاسما، شرکت‌های پیمانکاری و کارآموزان فعال.',
+  },
+  {
+    icon: BarChart3,
+    title: 'داشبورد شفاف فروش و تسویه',
+    desc: 'مشاهده لحظه‌ای تعداد ثبت‌نامی‌ها، پیشرفت کارآموزان و گزارش مالی شفاف برای هر دوره.',
+  },
+  {
+    icon: GraduationCap,
+    title: 'صدور گواهینامه معتبر به نام مدرس',
+    desc: 'گواهی پایان دوره قابل استعلام با کد رهگیری رسمی پلاسما آکادمی و نام شما.',
+  },
+] as const;
+
 export function InstructorPortalPage() {
+  const { user } = useAcademy();
+  const isAuthorized = user && (user.role === 'instructor' || user.role === 'admin');
+
+  if (isAuthorized) {
+    return <InstructorPortalContent />;
+  }
+
   return (
-    <AuthGate
-      requiredRoles={['instructor', 'admin']}
-      title="ورود به پورتال اساتید"
-      subtitle="برای بارگذاری دوره های برخط و آفلاین ویدئویی وارد حساب مدرس خود شوید یا ثبت نام کنید."
-      allowRegister
-      defaultRegisterRole="instructor"
-    >
-      {() => <InstructorPortalContent />}
-    </AuthGate>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+      <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary)]">
+          <Sparkles className="w-4 h-4" />
+          <span>همکاری با پلاسما آکادمی</span>
+        </span>
+        <h1 className="text-2xl sm:text-3xl font-extrabold">پورتال اساتید و مدرسان تخصصی</h1>
+        <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
+          تجربه عملی خود در پروژه‌های ساختمانی، دفتر فنی، مالیات یا اکسل را به دوره‌های کاربردی تبدیل کنید و در کنار اکوسیستم پلاسما به بازار کار آموزش دهید.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {INSTRUCTOR_BENEFITS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Tilt3DCard key={item.title}>
+                <div className="h-full p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+                  <div className="w-11 h-11 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <h2 className="font-extrabold text-base">{item.title}</h2>
+                  <p className="text-xs text-[var(--muted)] leading-relaxed">{item.desc}</p>
+                </div>
+              </Tilt3DCard>
+            );
+          })}
+        </div>
+
+        <div className="lg:col-span-5">
+          <AuthGate
+            requiredRoles={['instructor', 'admin']}
+            title="ورود به پورتال اساتید"
+            subtitle="برای بارگذاری دوره و مدیریت کلاس‌ها وارد حساب مدرس خود شوید یا ثبت‌نام کنید."
+            allowRegister
+            defaultRegisterRole="instructor"
+          >
+            {() => <InstructorPortalContent />}
+          </AuthGate>
+        </div>
+      </div>
+    </div>
   );
 }
 
