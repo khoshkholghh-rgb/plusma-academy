@@ -133,11 +133,13 @@ export function DashboardPage() {
               requiredRoles={['student', 'instructor', 'employer', 'admin']}
               title="ورود و ثبت نام کارآموز / کارجو"
               subtitle="برای دسترسی به دوره‌های من، گواهینامه و پیگیری درخواست‌های شغلی وارد شوید."
-          allowRegister
-          defaultRegisterRole="student"
-        >
-          {() => null}
-        </AuthGate>
+              allowRegister
+              defaultRegisterRole="student"
+            >
+              {() => null}
+            </AuthGate>
+          </div>
+        </div>
       </div>
     );
   }
