@@ -1,30 +1,20 @@
-import { Download, ExternalLink, Headphones, Pause, Play, PlaySquare, Presentation, Video, Volume2, X } from 'lucide-react';
+import { ExternalLink, Headphones, Pause, Play, PlaySquare, Video, Volume2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { MotionCard, Reveal } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
-import { INITIAL_PODCASTS, INITIAL_VIDEOS, SLIDE_DECKS, type VideoLesson } from '../data/academyData';
+import { type VideoLesson } from '../data/academyData';
 
 export function MediaHubPage() {
   const { podcasts, videos, siteSettings } = useAcademy();
 
-  const resolvedPodcasts = podcasts.map((p) => {
-    const fallback = INITIAL_PODCASTS.find((ip) => ip.id === p.id);
-    return p.audioUrl ? p : { ...p, audioUrl: fallback?.audioUrl || '', duration: fallback?.duration || p.duration };
-  });
-
-  const resolvedVideos = videos.map((v) => {
-    const fallback = INITIAL_VIDEOS.find((iv) => iv.id === v.id);
-    return v.videoUrl ? v : { ...v, videoUrl: fallback?.videoUrl || '', duration: fallback?.duration || v.duration };
-  });
-
-  const [activePodId, setActivePodId] = useState(resolvedPodcasts[0]?.id ?? '');
+  const [activePodId, setActivePodId] = useState(podcasts[0]?.id ?? '');
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [speed, setSpeed] = useState<1 | 1.25 | 1.5>(1);
   const [activeVideo, setActiveVideo] = useState<VideoLesson | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const activePod = resolvedPodcasts.find((p) => p.id === activePodId) || resolvedPodcasts[0];
+  const activePod = podcasts.find((p) => p.id === activePodId) || podcasts[0];
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -173,7 +163,7 @@ export function MediaHubPage() {
 
               {/* Episode List */}
               <div className="lg:col-span-7 space-y-3">
-                {resolvedPodcasts.map((ep) => {
+                {podcasts.map((ep) => {
                   const isCurrent = ep.id === activePod.id;
                   return (
                     <div
@@ -235,7 +225,7 @@ export function MediaHubPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {resolvedVideos.map((vid) => (
+            {videos.map((vid) => (
               <MotionCard
                 key={vid.id}
                 className="rounded-2xl bg-[var(--card)] border border-[var(--border)] overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-lg transition"
@@ -278,45 +268,6 @@ export function MediaHubPage() {
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
-              </MotionCard>
-            ))}
-          </div>
-        </section>
-      </Reveal>
-
-      {/* Branded PowerPoint Slide Decks */}
-      <Reveal delay={0.14}>
-        <section className="space-y-6">
-          <div className="flex items-center gap-2">
-            <Presentation className="w-6 h-6 text-[var(--primary)]" />
-            <h2 className="text-2xl font-extrabold">اسلایدها و پاورپوینت های آموزشی (PPTX)</h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {SLIDE_DECKS.map((deck) => (
-              <MotionCard
-                key={deck.id}
-                className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="px-2.5 py-0.5 rounded-md bg-[var(--navy)] text-white font-semibold">
-                      {deck.deptLabel}
-                    </span>
-                    <span className="text-[var(--muted)]">{deck.slidesCount} اسلاید برندشده</span>
-                  </div>
-                  <h3 className="font-extrabold text-base leading-snug">{deck.title}</h3>
-                  <p className="text-xs text-[var(--muted)] leading-relaxed">{deck.desc}</p>
-                </div>
-
-                <a
-                  href={deck.fileUrl}
-                  download
-                  className="inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-bold transition"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>دانلود فایل پاورپوینت (PPTX)</span>
-                </a>
               </MotionCard>
             ))}
           </div>
