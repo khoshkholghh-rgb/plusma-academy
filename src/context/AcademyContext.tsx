@@ -375,6 +375,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    // Phase 23: actually revoke this session server-side (fire-and-forget --
+    // the user is logged out locally regardless of whether this reaches the
+    // server), so a token that leaks later can't still be used.
+    apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setAuthToken(null);
     setUser(null);
   };

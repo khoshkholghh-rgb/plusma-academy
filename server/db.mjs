@@ -87,6 +87,13 @@ export function createDatabaseAdapter(dataDir) {
         : { ...c, reviewStatus: c.status === 'published' ? 'approved' : 'draft', reviewHistory: c.reviewHistory || [] }
     );
 
+    // Phase 23: Account Center + Device Management -- backfill. Existing
+    // bearer tokens issued before this phase have no `jti`, so they are
+    // simply never subject to the session-revocation check (see
+    // setSessionValidator in auth.mjs) -- they keep working until they
+    // naturally expire, nothing breaks for an already-logged-in user.
+    parsed.sessions = parsed.sessions || [];
+
     // Phase 9: the talent pool used to be a hardcoded list of 3 fake
     // candidates shown to real employers. It is now always computed live
     // from real opted-in users with real evidence (see
