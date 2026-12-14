@@ -9,8 +9,14 @@ CREATE TABLE IF NOT EXISTS users (
   phone TEXT,
   role TEXT NOT NULL DEFAULT 'student',
   password_hash TEXT NOT NULL,
+  -- Phase 6: Corporate Academy. org_id is set only when the user actually
+  -- joins with a real invite code typed by an employer account.
+  org_id TEXT REFERENCES users(id),
+  org_invite_code TEXT UNIQUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS org_id TEXT REFERENCES users(id);
+ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS org_invite_code TEXT UNIQUE;
 
 CREATE TABLE IF NOT EXISTS courses (
   id TEXT PRIMARY KEY,
@@ -221,3 +227,13 @@ CREATE TABLE IF NOT EXISTS course_questions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_course_questions_course ON course_questions(course_id);
+
+-- Phase 6: course assignments made by an employer to a real team member.
+CREATE TABLE IF NOT EXISTS course_assignments (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  assigned_by TEXT NOT NULL REFERENCES users(id),
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_course_assignments_user ON course_assignments(user_id);
