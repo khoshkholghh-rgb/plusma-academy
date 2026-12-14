@@ -1,6 +1,7 @@
 import { ArrowLeft, Award, Briefcase, CheckCircle2, FileText, MapPin, Search, Send, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { AuthGate } from '../components/AuthGate';
 import { MotionCard, Reveal } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { apiFetch } from '../lib/api';
@@ -44,14 +45,22 @@ export function JobsPage() {
   const [genResult, setGenResult] = useState('');
   const [genError, setGenError] = useState('');
 
-  // Single job apply state
-  const [applyName, setApplyName] = useState(resumeData.fullName || '');
-  const [applyPhone, setApplyPhone] = useState(resumeData.phone || '');
-  const [applyEmail, setApplyEmail] = useState(resumeData.email || '');
+  // Single job apply state -- applying now requires login (Phase 14), so
+  // name/phone/email default to the account's own real info.
+  const [applyName, setApplyName] = useState(user?.name || resumeData.fullName || '');
+  const [applyPhone, setApplyPhone] = useState(user?.phone || resumeData.phone || '');
+  const [applyEmail, setApplyEmail] = useState(user?.email || resumeData.email || '');
   const [applySummary, setApplySummary] = useState(resumeData.summary || '');
   const [applyConsent, setApplyConsent] = useState(false);
   const [applyResult, setApplyResult] = useState('');
   const [applyError, setApplyError] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    setApplyName((prev) => prev || user.name);
+    setApplyPhone((prev) => prev || user.phone || '');
+    setApplyEmail((prev) => prev || user.email);
+  }, [user]);
 
   const selectedJob = id ? jobs.find((j) => j.id === id) : undefined;
 
@@ -119,12 +128,6 @@ export function JobsPage() {
           }),
         }
       );
-      addMyApplication({
-        trackingCode: res.application.trackingCode,
-        jobTitle: res.application.jobTitle,
-        status: res.application.status,
-        date: 'امروز',
-      });
       setApplyResult(`درخواست شما با کد پیگیری ${res.application.trackingCode} ثبت شد.`);
     } catch (err) {
       setApplyError(err instanceof Error ? err.message : 'خطا در ارسال درخواست');
@@ -244,7 +247,17 @@ export function JobsPage() {
             )}
           </div>
 
-          <form onSubmit={handleApply} className="lg:col-span-5 p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <div className="lg:col-span-5">
+          <AuthGate
+            requiredRoles={['student', 'instructor', 'employer', 'admin']}
+            title="ورود برای ارسال درخواست"
+            subtitle="برای ارسال درخواست این فرصت شغلی، ابتدا با حساب کاربری خود وارد شوید تا کارفرما بتواند مهارت‌های دارای شواهد واقعی شما را ببیند."
+            allowRegister
+            defaultRegisterRole="student"
+            compact
+          >
+            {() => (
+          <form onSubmit={handleApply} className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
             <h2 className="font-extrabold text-base">ارسال درخواست و رزومه</h2>
             {applyResult ? (
               <div className="p-4 rounded-xl bg-[var(--success)]/10 border border-[var(--success)]/30 text-xs space-y-2">
@@ -307,6 +320,9 @@ export function JobsPage() {
               </>
             )}
           </form>
+            )}
+          </AuthGate>
+          </div>
         </div>
       </div>
     );

@@ -14,6 +14,9 @@ interface AtsApplication {
   stage?: string;
   status: string;
   recruiterNote?: string;
+  verifiedIdentity?: boolean;
+  derivedSkillCount?: number;
+  evidenceMatch?: { matchPct: number | null; basis: string; roleTitle?: string } | null;
 }
 
 interface TalentCandidate {
@@ -319,6 +322,22 @@ export function EmployersPage() {
                           <div key={app.id} className="p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-2 text-xs">
                             <div className="font-bold">{app.fullName}</div>
                             <div className="text-[11px] text-[var(--muted)]">{app.jobTitle}</div>
+                            {app.verifiedIdentity ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                <span className="px-2 py-0.5 rounded bg-[var(--success)]/15 text-[var(--success)] text-[10px] font-bold">
+                                  {app.derivedSkillCount} مهارت دارای شواهد واقعی
+                                </span>
+                                {app.evidenceMatch?.matchPct !== null && app.evidenceMatch?.matchPct !== undefined && (
+                                  <span className="px-2 py-0.5 rounded bg-[var(--primary)]/15 text-[var(--primary)] text-[10px] font-bold">
+                                    تطابق {app.evidenceMatch.matchPct}٪ با {app.evidenceMatch.roleTitle}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded bg-[var(--warning)]/15 text-[var(--warning)] text-[10px] font-bold">
+                                درخواست قدیمی بدون هویت احرازشده
+                              </span>
+                            )}
                             <select
                               value={app.stage || 'دریافت رزومه'}
                               onChange={(e) => handleStageChange(app.id, e.target.value)}
