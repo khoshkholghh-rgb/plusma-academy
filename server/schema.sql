@@ -427,3 +427,20 @@ CREATE TABLE IF NOT EXISTS sessions (
   revoked_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+-- Phase 24: Knowledge Hub / Resource Library.
+CREATE TABLE IF NOT EXISTS resources (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT,
+  category TEXT,
+  course_id TEXT REFERENCES courses(id),
+  file_original_name TEXT,
+  file_stored_name TEXT NOT NULL,
+  mime_type TEXT,
+  size_bytes BIGINT,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  created_by_name TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_resources_course ON resources(course_id);

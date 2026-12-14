@@ -58,6 +58,7 @@ const NAV_CATEGORIES = [
     items: [
       { to: '/media', label: 'پادکست و ویدئو' },
       { to: '/articles', label: 'مقالات تخصصی' },
+      { to: '/resources', label: 'کتابخانه منابع' },
       { to: '/calendar', label: 'تقویم رویدادها' },
     ],
   },
@@ -71,6 +72,7 @@ const DOCK_LINKS = [
   { to: '/media', label: 'پادکست و ویدئو', icon: Mic },
   { to: '/assessments', label: 'مرکز ارزیابی مهارت', icon: ClipboardList },
   { to: '/articles', label: 'مقالات', icon: FileText },
+  { to: '/resources', label: 'کتابخانه منابع', icon: BookOpen },
   { to: '/instructor-portal', label: 'پورتال اساتید', icon: GraduationCap },
   { to: '/corporate', label: 'سازمانی', icon: Building2 },
   { to: '/verify', label: 'استعلام گواهینامه', icon: ShieldCheck },

@@ -34,12 +34,20 @@ const LESSON_VIDEOS_DIR = path.join(PRIVATE_DIR, 'lesson-videos');
 // the submitter, the course's own instructor, or an admin can fetch one
 // (see GET /api/lab-submissions/:id/file).
 const LAB_SUBMISSIONS_DIR = path.join(PRIVATE_DIR, 'lab-submissions');
+// Phase 24: Knowledge Hub / Resource Library -- supplementary files
+// (PDF guides, slide decks, reference sheets) either standalone (courseId
+// null, readable by any logged-in user) or tied to a specific course
+// (readable only with real LMS access to that course -- see hasLmsAccess).
+// Private for the same reason as the two dirs above: no file here ever
+// gets a guessable public URL, only GET /api/resources/:id/download.
+const RESOURCES_DIR = path.join(PRIVATE_DIR, 'resources');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_DIR, { recursive: true });
 fs.mkdirSync(LESSON_VIDEOS_DIR, { recursive: true });
 fs.mkdirSync(LAB_SUBMISSIONS_DIR, { recursive: true });
+fs.mkdirSync(RESOURCES_DIR, { recursive: true });
 
 const dbAdapter = createDatabaseAdapter(DATA_DIR);
 let db = dbAdapter.loadJson();
@@ -642,6 +650,53 @@ const labSubmissionUpload = multer({
   storage: labSubmissionStorage,
   limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: labSubmissionFileFilter,
+});
+
+// Phase 24: Knowledge Hub / Resource Library uploads -- real reference
+// documents (guides, slide decks, spreadsheets), not media-library assets.
+const resourceStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, RESOURCES_DIR),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.bin';
+    cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+  },
+});
+
+const ALLOWED_RESOURCE_TYPES = {
+  pdf: { mimePrefix: 'application/pdf', extensions: ['.pdf'] },
+  docx: {
+    mimePrefix: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    extensions: ['.docx'],
+  },
+  xlsx: {
+    mimePrefix: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    extensions: ['.xlsx'],
+  },
+  pptx: {
+    mimePrefix: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    extensions: ['.pptx'],
+  },
+  image: { mimePrefix: 'image/', extensions: ['.jpg', '.jpeg', '.png', '.webp'] },
+};
+
+function resourceFileFilter(_req, file, cb) {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+  const matches = Object.values(ALLOWED_RESOURCE_TYPES).some(
+    (category) => mime.startsWith(category.mimePrefix) && category.extensions.includes(ext)
+  );
+  if (!matches) {
+    const err = new Error('فقط فایل PDF، Word (docx)، Excel (xlsx)، PowerPoint (pptx) یا تصویر قابل بارگذاری در کتابخانه منابع است.');
+    err.isClientValidationError = true;
+    return cb(err);
+  }
+  cb(null, true);
+}
+
+const resourceUpload = multer({
+  storage: resourceStorage,
+  limits: { fileSize: 100 * 1024 * 1024 },
+  fileFilter: resourceFileFilter,
 });
 
 // Allowed cross-origin callers for the API. Auth here is a Bearer token
@@ -2693,6 +2748,134 @@ app.get('/api/lab-submissions/:id/file', requireAuth, (req, res) => {
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'فایل روی سرور یافت نشد.' });
   res.setHeader('Cache-Control', 'no-store, private');
   res.download(filePath, submission.fileOriginalName || submission.fileId);
+});
+
+// ==================== Phase 24: Knowledge Hub / Resource Library ====================
+// A resource is either standalone (courseId null -- any logged-in user can
+// see/download it, e.g. a general career guide) or tied to a specific
+// course (courseId set -- visible only with real LMS access to that
+// course, via the same hasLmsAccess() used for lesson content). No fake
+// placeholder resources are ever seeded; the library starts empty and
+// fills only from real uploads.
+function resourceVisibleTo(resource, user) {
+  if (!resource.courseId) return true;
+  const course = db.courses.find((c) => c.id === resource.courseId);
+  return Boolean(course) && hasLmsAccess(user, course);
+}
+
+app.get('/api/resources', requireAuth, (req, res) => {
+  const items = (db.resources || [])
+    .filter((r) => resourceVisibleTo(r, req.user))
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      description: r.description,
+      category: r.category,
+      courseId: r.courseId,
+      courseTitle: r.courseId ? db.courses.find((c) => c.id === r.courseId)?.title || '' : '',
+      fileOriginalName: r.fileOriginalName,
+      sizeBytes: r.sizeBytes,
+      createdByName: r.createdByName,
+      createdAt: r.createdAt,
+    }));
+  res.json({ resources: items });
+});
+
+app.get('/api/resources/:id/download', requireAuth, (req, res) => {
+  const resource = (db.resources || []).find((r) => r.id === req.params.id);
+  if (!resource) return res.status(404).json({ error: 'منبعی با این مشخصات یافت نشد.' });
+  if (!resourceVisibleTo(resource, req.user)) {
+    return res.status(403).json({ error: 'شما مجوز دسترسی به این فایل را ندارید.' });
+  }
+  const filePath = path.join(RESOURCES_DIR, resource.fileStoredName);
+  if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'فایل روی سرور یافت نشد.' });
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.download(filePath, resource.fileOriginalName || resource.fileStoredName);
+});
+
+// Management list for the instructor portal / admin panel -- an
+// instructor sees only standalone resources they uploaded plus resources
+// on courses they own; an admin sees every resource.
+app.get('/api/instructor/resources', requireRole('instructor', 'admin'), (req, res) => {
+  const mine = (db.resources || []).filter((r) => {
+    if (req.user.role === 'admin') return true;
+    if (r.createdBy === req.user.id) return true;
+    const course = r.courseId ? db.courses.find((c) => c.id === r.courseId) : null;
+    return Boolean(course) && courseOwnedBy(course, req.user);
+  });
+  res.json({
+    resources: mine
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      .map((r) => ({
+        id: r.id,
+        title: r.title,
+        description: r.description,
+        category: r.category,
+        courseId: r.courseId,
+        courseTitle: r.courseId ? db.courses.find((c) => c.id === r.courseId)?.title || '' : '',
+        fileOriginalName: r.fileOriginalName,
+        sizeBytes: r.sizeBytes,
+        createdAt: r.createdAt,
+      })),
+  });
+});
+
+app.post('/api/instructor/resources', requireRole('instructor', 'admin'), resourceUpload.single('file'), (req, res) => {
+  const { title, description, category, courseId } = req.body || {};
+  if (!req.file) return res.status(400).json({ error: 'فایل الزامی است.' });
+  if (!String(title || '').trim()) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(400).json({ error: 'عنوان منبع الزامی است.' });
+  }
+  // Instructors may only attach a resource to a course they own; only an
+  // admin may publish a standalone (courseId-less) general resource.
+  let safeCourseId = null;
+  if (courseId) {
+    const course = db.courses.find((c) => c.id === courseId);
+    if (!course || !courseOwnedBy(course, req.user)) {
+      fs.unlink(req.file.path, () => {});
+      return res.status(403).json({ error: 'شما مجوز افزودن منبع به این دوره را ندارید.' });
+    }
+    safeCourseId = course.id;
+  } else if (req.user.role !== 'admin') {
+    fs.unlink(req.file.path, () => {});
+    return res.status(403).json({ error: 'فقط مدیر سایت می‌تواند منبع عمومی (بدون دوره) منتشر کند.' });
+  }
+
+  const resource = {
+    id: `res-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+    title: title.trim(),
+    description: String(description || '').trim(),
+    category: String(category || '').trim() || 'عمومی',
+    courseId: safeCourseId,
+    fileOriginalName: req.file.originalname,
+    fileStoredName: path.basename(req.file.path),
+    mimeType: req.file.mimetype,
+    sizeBytes: req.file.size,
+    createdBy: req.user.id,
+    createdByName: req.user.name,
+    createdAt: new Date().toISOString(),
+  };
+  db.resources = db.resources || [];
+  db.resources.push(resource);
+  saveDb();
+  res.status(201).json({ resource });
+});
+
+app.delete('/api/instructor/resources/:id', requireRole('instructor', 'admin'), (req, res) => {
+  const resource = (db.resources || []).find((r) => r.id === req.params.id);
+  if (!resource) return res.status(404).json({ error: 'منبعی با این مشخصات یافت نشد.' });
+  const course = resource.courseId ? db.courses.find((c) => c.id === resource.courseId) : null;
+  const allowed =
+    req.user.role === 'admin' || resource.createdBy === req.user.id || (course && courseOwnedBy(course, req.user));
+  if (!allowed) return res.status(403).json({ error: 'شما مجوز حذف این منبع را ندارید.' });
+
+  db.resources = (db.resources || []).filter((r) => r.id !== req.params.id);
+  saveDb();
+  const filePath = path.join(RESOURCES_DIR, resource.fileStoredName);
+  fs.unlink(filePath, () => {});
+  res.json({ ok: true });
 });
 
 // ==================== Phase 21: Notifications Engine ====================

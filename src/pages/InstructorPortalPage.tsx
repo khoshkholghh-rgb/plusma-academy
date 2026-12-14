@@ -492,6 +492,7 @@ function InstructorPortalContent() {
 
       <LessonVideoManager />
       <LabExerciseManager />
+      <ResourceManager />
       <EarningsSection />
       <MentorProfileSection />
       <PackageSubmitSection />
@@ -672,6 +673,177 @@ async function downloadLabFile(submissionId: string, fileName: string) {
   a.download = fileName || 'file';
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// Phase 24: Knowledge Hub / Resource Library -- an instructor can attach a
+// real reference file (PDF guide, slide deck, spreadsheet) to any of their
+// own courses. Only an admin can publish a standalone (no-course) resource,
+// so this manager only ever lets an instructor pick one of their own
+// courses -- there is no "no course" option here.
+function ResourceManager() {
+  const { user } = useAcademy();
+  const [myCourses, setMyCourses] = useState<Course[]>([]);
+  const [resources, setResources] = useState<
+    { id: string; title: string; description: string; category: string; courseId: string | null; courseTitle: string; fileOriginalName: string; createdAt: string }[]
+  >([]);
+  const [loading, setLoading] = useState(true);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('راهنما');
+  const [courseId, setCourseId] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const [coursesRes, resourcesRes] = await Promise.all([
+        apiFetch<{ courses: Course[] }>('/api/instructor/courses'),
+        apiFetch<{ resources: typeof resources }>('/api/instructor/resources'),
+      ]);
+      const mine = coursesRes.courses.filter((c) => user?.role === 'admin' || c.ownerId === user?.id);
+      setMyCourses(mine);
+      setResources(resourcesRes.resources);
+      if (!courseId && mine[0]) setCourseId(mine[0].id);
+    } catch {
+      // stays empty
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleUpload = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!file || !title.trim() || !courseId) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('title', title.trim());
+      form.append('description', description.trim());
+      form.append('category', category.trim() || 'عمومی');
+      form.append('courseId', courseId);
+      await apiFetch('/api/instructor/resources', { method: 'POST', body: form });
+      setMsg('منبع با موفقیت منتشر شد.');
+      setTitle('');
+      setDescription('');
+      setFile(null);
+      await load();
+    } catch (err) {
+      setMsg((err as Error).message || 'خطا در بارگذاری منبع.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/instructor/resources/${id}`, { method: 'DELETE' });
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading || myCourses.length === 0) return null;
+
+  return (
+    <Reveal>
+      <div className="p-6 sm:p-8 rounded-3xl bg-[var(--card)] border border-[var(--border)] space-y-5">
+        <div className="flex items-center gap-2">
+          <BookOpen className="w-5 h-5 text-[var(--primary)]" />
+          <h2 className="font-extrabold text-lg">کتابخانه منابع دوره‌های من</h2>
+        </div>
+        <p className="text-xs text-[var(--muted)] leading-relaxed">
+          فایل تکمیلی واقعی (راهنما، چک‌لیست، اسلاید) برای یکی از دوره‌های خودتان منتشر کنید. این فایل فقط برای
+          کارآموزانی که واقعا در آن دوره دسترسی دارند قابل دانلود است.
+        </p>
+        {msg && <div className="text-xs font-bold text-[var(--primary)]">{msg}</div>}
+
+        <form onSubmit={handleUpload} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <select
+            value={courseId}
+            onChange={(e) => setCourseId(e.target.value)}
+            className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs sm:col-span-2"
+          >
+            {myCourses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="عنوان منبع"
+            required
+            className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+          />
+          <input
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            placeholder="دسته‌بندی (مثلا: چک‌لیست)"
+            className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+          />
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="توضیح کوتاه (اختیاری)"
+            rows={2}
+            className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs sm:col-span-2"
+          />
+          <input
+            type="file"
+            accept=".pdf,.docx,.xlsx,.pptx,.jpg,.jpeg,.png,.webp"
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setFile(e.target.files?.[0] || null)}
+            className="text-xs sm:col-span-2"
+          />
+          <button
+            type="submit"
+            disabled={busy || !file || !title.trim()}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold disabled:opacity-60 sm:col-span-2"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            {busy ? 'در حال انتشار...' : 'انتشار منبع'}
+          </button>
+        </form>
+
+        {resources.length > 0 && (
+          <ul className="space-y-2 pt-2 border-t border-[var(--border)]">
+            {resources.map((r) => (
+              <li
+                key={r.id}
+                className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-bold">{r.title}</div>
+                  <div className="text-[10px] text-[var(--muted)]">
+                    {r.courseTitle || 'عمومی'} • {r.fileOriginalName}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(r.id)}
+                  disabled={busy}
+                  className="p-1.5 rounded-lg text-[var(--error)] hover:bg-[var(--error)]/10 shrink-0"
+                  title="حذف منبع"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Reveal>
+  );
 }
 
 // Phase 20: Plusma Lab -- scenario exercises for courses this instructor
