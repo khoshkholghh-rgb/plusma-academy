@@ -522,9 +522,36 @@ export function createInitialDb() {
     // job-contractor-accountant) so Match Score / Skill Gap features in later
     // phases have real data to work from.
     careerRoles: [
-      { id: 'role-qc-engineer', slug: 'qc-engineer', title: 'کارشناس کنترل کیفیت ساختمان', dept: 'engineering', summary: 'بازرسی اجرای پروژه و تضمین کیفیت ساخت.', competencyIds: ['c-quality-control'], relatedJobIds: ['job-qc-engineer'] },
-      { id: 'role-project-control', slug: 'project-control', title: 'کارشناس کنترل پروژه', dept: 'engineering', summary: 'برنامه ریزی، برآورد و پایش پیشرفت پروژه.', competencyIds: ['c-project-control', 'c-cost-estimation'], relatedJobIds: ['job-project-control'] },
-      { id: 'role-contractor-accountant', slug: 'contractor-accountant', title: 'حسابدار پیمانکاری', dept: 'finance', summary: 'امور مالیاتی و مالی پیمانکاران و پروژه ها.', competencyIds: ['c-tax-compliance', 'c-project-finance'], relatedJobIds: ['job-contractor-accountant'] },
+      {
+        id: 'role-qc-engineer',
+        slug: 'qc-engineer',
+        title: 'کارشناس کنترل کیفیت ساختمان',
+        dept: 'engineering',
+        summary: 'بازرسی اجرای پروژه و تضمین کیفیت ساخت.',
+        competencyIds: ['c-quality-control'],
+        relatedJobIds: ['job-qc-engineer'],
+        requiredLevels: { 's-itp': 8, 's-ncr': 8 },
+      },
+      {
+        id: 'role-project-control',
+        slug: 'project-control',
+        title: 'کارشناس کنترل پروژه',
+        dept: 'engineering',
+        summary: 'برنامه ریزی، برآورد و پایش پیشرفت پروژه.',
+        competencyIds: ['c-project-control', 'c-cost-estimation'],
+        relatedJobIds: ['job-project-control'],
+        requiredLevels: { 's-wbs': 8, 's-boq': 7, 's-metre': 7 },
+      },
+      {
+        id: 'role-contractor-accountant',
+        slug: 'contractor-accountant',
+        title: 'حسابدار پیمانکاری',
+        dept: 'finance',
+        summary: 'امور مالیاتی و مالی پیمانکاران و پروژه ها.',
+        competencyIds: ['c-tax-compliance', 'c-project-finance'],
+        relatedJobIds: ['job-contractor-accountant'],
+        requiredLevels: { 's-vat-tax': 8, 's-moadian': 7, 's-project-finance': 8, 's-boq': 6 },
+      },
     ],
 
     // courseId -> skillIds the course actually builds.

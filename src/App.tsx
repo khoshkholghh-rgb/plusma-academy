@@ -35,6 +35,10 @@ const ProfessionalProfilePage = lazy(() =>
 const MyProfileRedirectPage = lazy(() =>
   import('./pages/MyProfileRedirectPage').then((m) => ({ default: m.MyProfileRedirectPage }))
 );
+const CareerExplorePage = lazy(() => import('./pages/CareerExplorePage').then((m) => ({ default: m.CareerExplorePage })));
+const CareerSkillGapPage = lazy(() =>
+  import('./pages/CareerSkillGapPage').then((m) => ({ default: m.CareerSkillGapPage }))
+);
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -136,6 +140,8 @@ function AcademyShell() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/profile" element={<MyProfileRedirectPage />} />
               <Route path="/p/:username" element={<ProfessionalProfilePage />} />
+              <Route path="/career/explore" element={<CareerExplorePage />} />
+              <Route path="/career/skill-gap" element={<CareerSkillGapPage />} />
               <Route path="/lms/:id" element={<LmsPlayerPage />} />
               <Route path="/verify" element={<VerifyCertificatePage />} />
               <Route path="/about" element={<AboutPage />} />

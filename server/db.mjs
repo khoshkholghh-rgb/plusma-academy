@@ -30,6 +30,12 @@ export function createDatabaseAdapter(dataDir) {
     parsed.skills = parsed.skills || seed.skills;
     parsed.competencies = parsed.competencies || seed.competencies;
     parsed.careerRoles = parsed.careerRoles || seed.careerRoles;
+    // Phase 2: backfill requiredLevels on career roles created before this phase existed
+    // (merge per-role, since the array itself already existed from Phase 1).
+    const seedRolesById = Object.fromEntries(seed.careerRoles.map((r) => [r.id, r]));
+    parsed.careerRoles = parsed.careerRoles.map((role) =>
+      role.requiredLevels ? role : { ...role, requiredLevels: seedRolesById[role.id]?.requiredLevels || {} }
+    );
     parsed.courseSkills = parsed.courseSkills || seed.courseSkills;
     parsed.professionalProfiles = parsed.professionalProfiles || {};
     parsed.assessments = parsed.assessments || [];

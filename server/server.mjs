@@ -795,6 +795,90 @@ app.get('/api/profile/:username', (req, res) => {
   res.json({ profile: isOwner ? { ...publicView, visibility: profile.visibility, username: profile.username } : publicView, isOwner });
 });
 
+// ==================== Phase 2: Career Explorer & Skill Gap Analysis ====================
+
+function getRoleRequiredSkills(role) {
+  const levels = role.requiredLevels || {};
+  const competencySkillIds = new Set();
+  (role.competencyIds || []).forEach((cid) => {
+    const comp = (db.competencies || []).find((c) => c.id === cid);
+    (comp?.skillIds || []).forEach((sid) => competencySkillIds.add(sid));
+  });
+  // A skill counts as required for this role if it's explicitly leveled, or
+  // belongs to one of the role's competencies (default level 6 if unleveled).
+  const skillIds = new Set([...competencySkillIds, ...Object.keys(levels)]);
+  const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
+  return Array.from(skillIds)
+    .filter((sid) => skillsById[sid])
+    .map((sid) => ({ skillId: sid, name: skillsById[sid].name, required: levels[sid] ?? 6 }));
+}
+
+// Public: every career role with a match score (null if not logged in / no evidence yet).
+app.get('/api/career/explore', (req, res) => {
+  const user = extractAuthUser(req);
+  const derived = user ? Object.fromEntries(getDerivedSkills(user.id).map((s) => [s.skillId, s.level])) : null;
+
+  const roles = (db.careerRoles || []).map((role) => {
+    const required = getRoleRequiredSkills(role);
+    let matchPct = null;
+    if (derived && required.length > 0) {
+      const met = required.filter((r) => (derived[r.skillId] || 0) >= r.required).length;
+      matchPct = Math.round((met / required.length) * 100);
+    }
+    return {
+      id: role.id,
+      slug: role.slug,
+      title: role.title,
+      dept: role.dept,
+      summary: role.summary,
+      requiredSkillCount: required.length,
+      matchPct,
+    };
+  });
+
+  roles.sort((a, b) => (b.matchPct ?? -1) - (a.matchPct ?? -1));
+  res.json({ roles });
+});
+
+// Authenticated: full skill-gap breakdown + a rule-based 90-day development plan for one role.
+app.get('/api/career/skill-gap/:roleId', requireAuth, (req, res) => {
+  const role = (db.careerRoles || []).find((r) => r.id === req.params.roleId || r.slug === req.params.roleId);
+  if (!role) return res.status(404).json({ error: 'مسیر شغلی یافت نشد.' });
+
+  const derived = Object.fromEntries(getDerivedSkills(req.user.id).map((s) => [s.skillId, s.level]));
+  const required = getRoleRequiredSkills(role);
+
+  const breakdown = required.map((r) => {
+    const current = derived[r.skillId] || 0;
+    return { ...r, current, gap: Math.max(0, Math.round((r.required - current) * 10) / 10) };
+  });
+
+  const enrolledIds = new Set(db.enrollments?.[req.user.id] || []);
+  const gappedSkillIds = new Set(breakdown.filter((b) => b.gap > 0).map((b) => b.skillId));
+  const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
+  const planItems = [];
+  Object.entries(db.courseSkills || {}).forEach(([courseId, skillIds]) => {
+    const coversGap = skillIds.some((sid) => gappedSkillIds.has(sid));
+    if (!coversGap || enrolledIds.has(courseId)) return;
+    const course = db.courses.find((c) => c.id === courseId);
+    if (!course) return;
+    planItems.push({
+      courseId,
+      title: course.title,
+      skillsCovered: skillIds.filter((sid) => gappedSkillIds.has(sid)).map((sid) => skillsById[sid]?.name).filter(Boolean),
+    });
+  });
+
+  res.json({
+    role: { id: role.id, slug: role.slug, title: role.title, summary: role.summary },
+    breakdown,
+    developmentPlan: {
+      durationDays: 90,
+      items: planItems,
+    },
+  });
+});
+
 // Student Progress
 app.post('/api/student/progress', requireAuth, (req, res) => {
   const { courseId, percent } = req.body || {};

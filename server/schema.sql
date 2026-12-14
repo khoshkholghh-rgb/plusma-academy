@@ -148,8 +148,12 @@ CREATE TABLE IF NOT EXISTS career_roles (
   summary TEXT NOT NULL DEFAULT '',
   competency_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
   related_job_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  -- Phase 2: skillId -> required level (1-10) for this role, used by Skill Gap Analysis.
+  required_levels JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Migration for any Postgres database created before Phase 2 (table already existed).
+ALTER TABLE IF EXISTS career_roles ADD COLUMN IF NOT EXISTS required_levels JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 -- Maps an existing course to the skills it builds. Kept separate from
 -- the `courses` table so the current Course payload/shape never changes.

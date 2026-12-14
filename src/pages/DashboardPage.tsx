@@ -1,10 +1,18 @@
-import { Award, BookOpen, Briefcase, CheckCircle2, FileText, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
+import { Award, BookOpen, Briefcase, CheckCircle2, Compass, FileText, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
 import { Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
+import { apiFetch } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
+
+interface CareerRoleMatch {
+  id: string;
+  title: string;
+  summary: string;
+  matchPct: number | null;
+}
 
 const STUDENT_BENEFITS = [
   {
@@ -62,6 +70,18 @@ export function DashboardPage() {
       active = false;
     };
   }, [searchParams, setSearchParams, verifyGatewayCallback]);
+
+  const [topCareerRole, setTopCareerRole] = useState<CareerRoleMatch | null>(null);
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    apiFetch<{ roles: CareerRoleMatch[] }>('/api/career/explore').then((res) => {
+      if (active && res.roles[0]) setTopCareerRole(res.roles[0]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   usePageMeta({
     title: 'داشبورد کارآموز و کارجو | پلاسما آکادمی',
@@ -263,6 +283,27 @@ export function DashboardPage() {
             <FileText className="w-3.5 h-3.5" />
             <span>تکمیل رزومه و مهارت ها ←</span>
           </Link>
+
+          {topCareerRole && (
+            <div className="pt-3 border-t border-[var(--border)] space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--muted)]">
+                <Compass className="w-3.5 h-3.5 text-[var(--primary)]" />
+                <span>نزدیک‌ترین مسیر شغلی (بر اساس مهارت‌های اثبات‌شده)</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold">{topCareerRole.title}</span>
+                {topCareerRole.matchPct !== null && (
+                  <span className="font-extrabold text-[var(--primary)]">{topCareerRole.matchPct}٪ تطابق</span>
+                )}
+              </div>
+              <Link
+                to={`/career/skill-gap?role=${topCareerRole.id}`}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary)] hover:underline"
+              >
+                <span>مشاهده شکاف مهارتی و برنامه ۹۰ روزه ←</span>
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* My Job Applications */}
