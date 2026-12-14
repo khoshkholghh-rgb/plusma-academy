@@ -139,6 +139,28 @@ function getDerivedSkills(userId) {
     }));
 }
 
+// Phase 3: badges are never stored/fabricated -- they are computed on every
+// request from the same evidence-based derived skills used by the Skill Graph
+// and Career pages. A badge appears the moment real evidence crosses the bar,
+// and disappears automatically if that evidence is ever revoked.
+const BADGE_LEVEL_THRESHOLD = 8;
+function getEarnedBadges(derivedSkills) {
+  return derivedSkills
+    .filter((s) => s.level >= BADGE_LEVEL_THRESHOLD)
+    .map((s) => ({ id: `badge-${s.skillId}`, skillId: s.skillId, title: s.name, level: s.level }));
+}
+
+function sanitizePortfolioItem(item) {
+  return {
+    id: item.id,
+    title: item.title,
+    description: item.description,
+    link: item.link || '',
+    courseId: item.courseId || null,
+    createdAt: item.createdAt,
+  };
+}
+
 function buildPublicProfile(user, profile, viewerRole) {
   const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(profile.visibility || {}) };
   const canSeeEmployerFields = viewerRole === 'employer' || viewerRole === 'admin';
@@ -155,6 +177,8 @@ function buildPublicProfile(user, profile, viewerRole) {
     (cert) => (cert.userId ? cert.userId === user.id : cert.studentName === user.name)
   );
 
+  const derivedSkills = getDerivedSkills(user.id);
+
   return {
     username: profile.username,
     name: user.name,
@@ -166,9 +190,12 @@ function buildPublicProfile(user, profile, viewerRole) {
     employmentStatus: fieldAllowed(vis.employmentStatus) ? profile.employmentStatus : null,
     phone: fieldAllowed(vis.phone) ? user.phone || '' : null,
     email: fieldAllowed(vis.email) ? user.email : null,
-    skills: getDerivedSkills(user.id),
+    skills: derivedSkills,
     completedCourses,
     certificates: userCertificates.map((c) => ({ code: c.code, courseTitle: c.courseTitle, issueDate: c.issueDate, status: c.status })),
+    // Phase 3: Plusma Lab -- evidence-based badges + user-submitted real portfolio items.
+    badges: getEarnedBadges(derivedSkills),
+    portfolioItems: (profile.portfolioItems || []).map(sanitizePortfolioItem),
   };
 }
 
@@ -746,9 +773,18 @@ app.get('/api/skill-graph', (_req, res) => {
 // Authenticated: my own full profile (private fields included), auto-provisioned on first call.
 app.get('/api/profile/me', requireAuth, (req, res) => {
   const profile = getOrCreateProfile(req.user);
+  const derivedSkills = getDerivedSkills(req.user.id);
+  const enrolledIds = db.enrollments?.[req.user.id] || [];
+  const completedCourses = enrolledIds
+    .filter((courseId) => (db.progress?.[req.user.id]?.[courseId] || 0) >= 100)
+    .map((courseId) => db.courses.find((c) => c.id === courseId))
+    .filter(Boolean)
+    .map((c) => ({ id: c.id, title: c.title }));
   res.json({
-    profile,
-    derivedSkills: getDerivedSkills(req.user.id),
+    profile: { ...profile, portfolioItems: (profile.portfolioItems || []).map(sanitizePortfolioItem) },
+    derivedSkills,
+    badges: getEarnedBadges(derivedSkills),
+    completedCourses,
   });
 });
 
@@ -777,6 +813,48 @@ app.put('/api/profile/me', requireAuth, (req, res) => {
   db.professionalProfiles[req.user.id] = profile;
   saveDb();
   res.json({ profile });
+});
+
+// ==================== Phase 3: Plusma Lab -- Portfolio Evidence ====================
+
+app.post('/api/profile/me/portfolio', requireAuth, (req, res) => {
+  const profile = getOrCreateProfile(req.user);
+  const { title, description, link, courseId } = req.body || {};
+  if (!title || !String(title).trim()) return res.status(400).json({ error: 'عنوان نمونه کار الزامی است.' });
+  if (link && !/^https?:\/\//i.test(String(link))) {
+    return res.status(400).json({ error: 'لینک باید با http:// یا https:// شروع شود.' });
+  }
+  const enrolledIds = db.enrollments?.[req.user.id] || [];
+  const safeCourseId = courseId && enrolledIds.includes(courseId) ? courseId : null;
+
+  if (!profile.portfolioItems) profile.portfolioItems = [];
+  if (profile.portfolioItems.length >= 20) {
+    return res.status(400).json({ error: 'حداکثر ۲۰ نمونه کار قابل ثبت است.' });
+  }
+  const item = {
+    id: `pf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: String(title).slice(0, 160),
+    description: String(description || '').slice(0, 1000),
+    link: link ? String(link).slice(0, 500) : '',
+    courseId: safeCourseId,
+    createdAt: new Date().toISOString(),
+  };
+  profile.portfolioItems.push(item);
+  db.professionalProfiles[req.user.id] = profile;
+  saveDb();
+  res.json({ item: sanitizePortfolioItem(item) });
+});
+
+app.delete('/api/profile/me/portfolio/:itemId', requireAuth, (req, res) => {
+  const profile = getOrCreateProfile(req.user);
+  const before = (profile.portfolioItems || []).length;
+  profile.portfolioItems = (profile.portfolioItems || []).filter((it) => it.id !== req.params.itemId);
+  if (profile.portfolioItems.length === before) {
+    return res.status(404).json({ error: 'نمونه کار یافت نشد.' });
+  }
+  db.professionalProfiles[req.user.id] = profile;
+  saveDb();
+  res.json({ ok: true });
 });
 
 // Public: view any profile by its username, respecting that user's visibility settings.

@@ -1,4 +1,4 @@
-import { Award, BookOpen, Briefcase, Lock, MapPin, Pencil, Save, Users, X } from 'lucide-react';
+import { Award, BookOpen, Briefcase, FlaskConical, Lock, MapPin, Pencil, Plus, Save, Trash2, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Tilt3DCard } from '../components/MotionPrimitives';
@@ -28,6 +28,22 @@ interface CertificateSummary {
   status: string;
 }
 
+interface Badge {
+  id: string;
+  skillId: string;
+  title: string;
+  level: number;
+}
+
+interface PortfolioItem {
+  id: string;
+  title: string;
+  description: string;
+  link: string;
+  courseId: string | null;
+  createdAt: string;
+}
+
 interface VisibilitySettings {
   phone: 'public' | 'employers' | 'private';
   email: 'public' | 'employers' | 'private';
@@ -51,6 +67,8 @@ interface PublicProfile {
   skills: DerivedSkill[];
   completedCourses: CompletedCourse[];
   certificates: CertificateSummary[];
+  badges: Badge[];
+  portfolioItems: PortfolioItem[];
   visibility?: VisibilitySettings;
 }
 
@@ -72,6 +90,9 @@ export function ProfessionalProfilePage() {
   const [form, setForm] = useState({ headline: '', bio: '', location: '', employmentStatus: '' });
   const [visibility, setVisibility] = useState<VisibilitySettings | null>(null);
   const [saving, setSaving] = useState(false);
+  const [newItem, setNewItem] = useState({ title: '', description: '', link: '' });
+  const [addingItem, setAddingItem] = useState(false);
+  const [portfolioError, setPortfolioError] = useState('');
 
   useEffect(() => {
     if (!username) return;
@@ -131,6 +152,36 @@ export function ProfessionalProfilePage() {
       setError(err instanceof Error ? err.message : 'ذخیره پروفایل ناموفق بود.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAddPortfolioItem = async () => {
+    if (!newItem.title.trim()) {
+      setPortfolioError('عنوان نمونه کار الزامی است.');
+      return;
+    }
+    setAddingItem(true);
+    setPortfolioError('');
+    try {
+      const res = await apiFetch<{ item: PortfolioItem }>('/api/profile/me/portfolio', {
+        method: 'POST',
+        body: JSON.stringify(newItem),
+      });
+      setProfile((prev) => (prev ? { ...prev, portfolioItems: [...prev.portfolioItems, res.item] } : prev));
+      setNewItem({ title: '', description: '', link: '' });
+    } catch (err) {
+      setPortfolioError(err instanceof Error ? err.message : 'ثبت نمونه کار ناموفق بود.');
+    } finally {
+      setAddingItem(false);
+    }
+  };
+
+  const handleDeletePortfolioItem = async (itemId: string) => {
+    try {
+      await apiFetch(`/api/profile/me/portfolio/${encodeURIComponent(itemId)}`, { method: 'DELETE' });
+      setProfile((prev) => (prev ? { ...prev, portfolioItems: prev.portfolioItems.filter((it) => it.id !== itemId) } : prev));
+    } catch (err) {
+      setPortfolioError(err instanceof Error ? err.message : 'حذف نمونه کار ناموفق بود.');
     }
   };
 
@@ -337,6 +388,99 @@ export function ProfessionalProfilePage() {
               )}
             </div>
           </Tilt3DCard>
+        </div>
+      </div>
+
+      <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-5">
+        <h2 className="font-extrabold text-base flex items-center gap-2">
+          <FlaskConical className="w-5 h-5 text-[var(--primary)]" />
+          <span>پلاسما لب — نشان‌ها و نمونه‌کارهای واقعی</span>
+        </h2>
+
+        {profile.badges.length === 0 ? (
+          <p className="text-xs text-[var(--muted)]">با رسیدن سطح مهارت به حد تخصصی، نشان آن مهارت اینجا نمایش داده می‌شود.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2.5">
+            {profile.badges.map((b) => (
+              <span
+                key={b.id}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--gold)]/15 text-[var(--gold)] text-xs font-bold border border-[var(--gold)]/30"
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span>{b.title}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="pt-4 border-t border-[var(--border)] space-y-3">
+          <h3 className="font-bold text-sm">نمونه‌کارها ({profile.portfolioItems.length})</h3>
+          {profile.portfolioItems.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">هنوز نمونه‌کاری ثبت نشده است.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {profile.portfolioItems.map((item) => (
+                <div key={item.id} className="p-4 rounded-xl bg-[var(--bg)] flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="font-bold text-sm">{item.title}</div>
+                    {item.description && <p className="text-xs text-[var(--muted)] leading-relaxed">{item.description}</p>}
+                    {item.link && (
+                      <a href={item.link} target="_blank" rel="noreferrer" className="text-xs text-[var(--primary)] hover:underline">
+                        مشاهده لینک
+                      </a>
+                    )}
+                  </div>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePortfolioItem(item.id)}
+                      className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--error)] shrink-0"
+                      aria-label="حذف نمونه کار"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {isOwner && (
+            <div className="p-4 rounded-xl bg-[var(--bg)] space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  value={newItem.title}
+                  onChange={(e) => setNewItem((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="عنوان نمونه کار"
+                  className="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs"
+                />
+                <input
+                  value={newItem.link}
+                  onChange={(e) => setNewItem((f) => ({ ...f, link: e.target.value }))}
+                  placeholder="لینک (اختیاری)"
+                  dir="ltr"
+                  className="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs"
+                />
+              </div>
+              <textarea
+                value={newItem.description}
+                onChange={(e) => setNewItem((f) => ({ ...f, description: e.target.value }))}
+                placeholder="توضیح کوتاه این نمونه کار"
+                rows={2}
+                className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs"
+              />
+              {portfolioError && <p className="text-xs text-[var(--error)]">{portfolioError}</p>}
+              <button
+                type="button"
+                onClick={handleAddPortfolioItem}
+                disabled={addingItem}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-bold disabled:opacity-60"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{addingItem ? 'در حال ثبت...' : 'افزودن نمونه کار'}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
