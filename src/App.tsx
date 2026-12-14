@@ -19,6 +19,7 @@ const ArticlesPage = lazy(() => import('./pages/ArticlesPage').then((m) => ({ de
 const LearningPathsPage = lazy(() => import('./pages/LearningPathsPage').then((m) => ({ default: m.LearningPathsPage })));
 const FreeLessonsPage = lazy(() => import('./pages/FreeLessonsPage').then((m) => ({ default: m.FreeLessonsPage })));
 const CalendarPage = lazy(() => import('./pages/CalendarPage').then((m) => ({ default: m.CalendarPage })));
+const SearchPage = lazy(() => import('./pages/SearchPage').then((m) => ({ default: m.SearchPage })));
 const InstructorsPage = lazy(() => import('./pages/InstructorsPage').then((m) => ({ default: m.InstructorsPage })));
 const InstructorPortalPage = lazy(() => import('./pages/InstructorPortalPage').then((m) => ({ default: m.InstructorPortalPage })));
 const CorporatePage = lazy(() => import('./pages/CorporatePage').then((m) => ({ default: m.CorporatePage })));
@@ -134,6 +135,7 @@ function AcademyShell() {
               <Route path="/paths" element={<LearningPathsPage />} />
               <Route path="/free-lessons" element={<FreeLessonsPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/search" element={<SearchPage />} />
               <Route path="/instructors" element={<InstructorsPage />} />
               <Route path="/instructor-portal" element={<InstructorPortalPage />} />
               <Route path="/corporate" element={<CorporatePage />} />

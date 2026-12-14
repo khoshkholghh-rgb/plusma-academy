@@ -12,6 +12,7 @@ import {
   Home,
   Layers,
   Mic,
+  Search,
   ShieldCheck,
   User,
 } from 'lucide-react';
@@ -70,6 +71,7 @@ const DOCK_LINKS = [
   { to: '/corporate', label: 'سازمانی', icon: Building2 },
   { to: '/verify', label: 'استعلام گواهینامه', icon: ShieldCheck },
   { to: '/dashboard', label: 'پنل کارآموز', icon: User },
+  { to: '/search', label: 'جستجو', icon: Search },
 ] as const;
 
 export function LocalAcademyNav({
@@ -202,6 +204,16 @@ export function LocalAcademyNav({
               {/* Primary Action + Verify + Auth + Mobile Toggle */}
               <div className="flex items-center gap-2">
                 <Link
+                  to="/search"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/20 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
+                  aria-label="جستجو"
+                  title="جستجو"
+                >
+                  <Search className="w-3.5 h-3.5 text-[var(--primary)]" />
+                  <span>جستجو</span>
+                </Link>
+
+                <Link
                   to="/verify"
                   className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/20 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
                 >
@@ -279,6 +291,13 @@ export function LocalAcademyNav({
                   className="block px-3 py-2 rounded-lg text-slate-200 hover:bg-white/10"
                 >
                   استعلام گواهینامه
+                </Link>
+                <Link
+                  to="/search"
+                  onClick={onCloseLocalMenu}
+                  className="block px-3 py-2 rounded-lg text-slate-200 hover:bg-white/10"
+                >
+                  جستجو
                 </Link>
               </div>
             )}
