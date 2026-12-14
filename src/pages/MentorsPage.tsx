@@ -2,7 +2,7 @@ import { Award, Calendar, CheckCircle2, Clock, Sparkles, Tag } from 'lucide-reac
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getActiveReferralCode } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
 interface MentorCard {
@@ -145,7 +145,7 @@ function MentorDetailContent({ instructorId }: { instructorId: string }) {
         order: { id: string; authority: string };
       }>(`/api/mentors/${instructorId}/book`, {
         method: 'POST',
-        body: JSON.stringify({ slotId }),
+        body: JSON.stringify({ slotId, referralCode: getActiveReferralCode() }),
       });
 
       if (res.paymentUrl) {

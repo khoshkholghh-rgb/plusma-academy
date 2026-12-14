@@ -29,6 +29,9 @@ const CareerCopilotPage = lazy(() =>
 const MentorsPage = lazy(() => import('./pages/MentorsPage').then((m) => ({ default: m.MentorsPage })));
 const PackagesPage = lazy(() => import('./pages/PackagesPage').then((m) => ({ default: m.PackagesPage })));
 const InstructorsPage = lazy(() => import('./pages/InstructorsPage').then((m) => ({ default: m.InstructorsPage })));
+const InstructorStorefrontPage = lazy(() =>
+  import('./pages/InstructorStorefrontPage').then((m) => ({ default: m.InstructorStorefrontPage }))
+);
 const InstructorPortalPage = lazy(() => import('./pages/InstructorPortalPage').then((m) => ({ default: m.InstructorPortalPage })));
 const CorporatePage = lazy(() => import('./pages/CorporatePage').then((m) => ({ default: m.CorporatePage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
@@ -54,6 +57,27 @@ function ScrollToTop() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
+  return null;
+}
+
+// Phase 18: Instructor Revenue Network -- a visitor following an
+// instructor's storefront link (?ref=<instructorId>) has that code
+// remembered for 30 days so the referral survives a later, separate
+// checkout. Purely a local hint for the frontend to attach to a real
+// checkout/booking call -- the backend still validates it's a real
+// instructor/admin and not a self-referral before crediting anything.
+function ReferralCapture() {
+  const location = useLocation();
+  useEffect(() => {
+    const ref = new URLSearchParams(location.search).get('ref');
+    if (!ref) return;
+    try {
+      localStorage.setItem('pa_referral_code', ref.trim());
+      localStorage.setItem('pa_referral_code_at', String(Date.now()));
+    } catch {
+      // ignore storage errors (private browsing, quota, etc.)
+    }
+  }, [location.search]);
   return null;
 }
 
@@ -97,6 +121,7 @@ function AcademyShell() {
   return (
     <div id="top" className="min-h-screen flex flex-col">
       <ScrollToTop />
+      <ReferralCapture />
       <a href="#main-content" className="skip-link">
         پرش به محتوای اصلی
       </a>
@@ -151,6 +176,7 @@ function AcademyShell() {
               <Route path="/assessments" element={<AssessmentCenterPage />} />
               <Route path="/copilot" element={<CareerCopilotPage />} />
               <Route path="/instructors" element={<InstructorsPage />} />
+              <Route path="/instructors/:instructorId/store" element={<InstructorStorefrontPage />} />
               <Route path="/instructor-portal" element={<InstructorPortalPage />} />
               <Route path="/corporate" element={<CorporatePage />} />
               <Route path="/dashboard" element={<DashboardPage />} />

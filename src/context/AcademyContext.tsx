@@ -17,7 +17,7 @@ import {
   type SiteSettings,
   type VideoLesson,
 } from '../data/academyData';
-import { apiFetch, getAuthToken, setAuthToken } from '../lib/api';
+import { apiFetch, getActiveReferralCode, getAuthToken, setAuthToken } from '../lib/api';
 
 export interface ResumeData {
   fullName: string;
@@ -577,6 +577,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({
         courseIds: cartIds,
         couponCode,
+        referralCode: getActiveReferralCode(),
         ...payload,
       }),
     });

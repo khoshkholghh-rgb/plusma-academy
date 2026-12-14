@@ -16,6 +16,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
 import { Reveal, Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
@@ -425,8 +426,112 @@ function InstructorPortalContent() {
         </div>
       </div>
 
+      {user && (
+        <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-extrabold text-sm">فروشگاه عمومی و لینک معرفی من</div>
+            <p className="text-xs text-[var(--muted)]">دوره‌ها، بسته‌ها و جلسات منتورینگ شما در یک صفحه عمومی قابل اشتراک‌گذاری.</p>
+          </div>
+          <Link
+            to={`/instructors/${user.id}/store`}
+            className="px-4 py-2 rounded-xl bg-[var(--primary)] text-white text-xs font-bold shrink-0"
+          >
+            مشاهده فروشگاه من
+          </Link>
+        </div>
+      )}
+
+      <EarningsSection />
       <MentorProfileSection />
       <PackageSubmitSection />
+    </div>
+  );
+}
+
+interface InstructorEarning {
+  id: string;
+  orderId: string;
+  itemType: string;
+  itemTitle: string;
+  grossAmountToman: number;
+  sharePercent: number;
+  instructorAmountToman: number;
+  source: string;
+  settled: boolean;
+  voided?: boolean;
+  createdAt: string;
+}
+
+function formatToman(n: number) {
+  return `${n.toLocaleString('fa-IR')} تومان`;
+}
+
+// Phase 18: a real, append-only earnings ledger -- no payout API exists for
+// any instructor, so "settled" only ever means an admin recorded a manual
+// payout outside this system; this section never implies an automatic
+// transfer.
+function EarningsSection() {
+  const [earnings, setEarnings] = useState<InstructorEarning[]>([]);
+  const [pendingTotal, setPendingTotal] = useState(0);
+  const [settledTotal, setSettledTotal] = useState(0);
+  const [sharePercent, setSharePercent] = useState<number | null>(null);
+
+  useEffect(() => {
+    apiFetch<{ earnings: InstructorEarning[]; pendingTotal: number; settledTotal: number; sharePercent?: number }>(
+      '/api/instructor/earnings'
+    ).then((res) => {
+      setEarnings(res.earnings || []);
+      setPendingTotal(res.pendingTotal || 0);
+      setSettledTotal(res.settledTotal || 0);
+      setSharePercent(res.sharePercent ?? null);
+    });
+  }, []);
+
+  const active = earnings.filter((e) => !e.voided);
+
+  return (
+    <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <h2 className="font-extrabold text-base flex items-center gap-2">
+          <DollarSign className="w-5 h-5 text-[var(--primary)]" />
+          <span>درآمد من از فروش و معرفی</span>
+        </h2>
+        {sharePercent !== null && (
+          <span className="text-[11px] text-[var(--muted)]">سهم شما از هر فروش: {sharePercent}٪</span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-4">
+        <div className="p-4 rounded-xl bg-[var(--bg)]">
+          <div className="text-[11px] text-[var(--muted)]">در انتظار تسویه</div>
+          <div className="text-lg font-extrabold mt-1 text-[var(--warning)]">{formatToman(pendingTotal)}</div>
+        </div>
+        <div className="p-4 rounded-xl bg-[var(--bg)]">
+          <div className="text-[11px] text-[var(--muted)]">تسویه شده</div>
+          <div className="text-lg font-extrabold mt-1 text-[var(--success)]">{formatToman(settledTotal)}</div>
+        </div>
+      </div>
+      {active.length === 0 ? (
+        <p className="text-xs text-[var(--muted)]">هنوز درآمدی از فروش یا معرفی ثبت نشده است.</p>
+      ) : (
+        <div className="space-y-2 text-xs">
+          {active.slice(0, 8).map((e) => (
+            <div key={e.id} className="p-3 rounded-xl bg-[var(--bg)] flex items-center justify-between gap-2">
+              <div>
+                <div className="font-bold">{e.itemTitle || (e.source === 'referral' ? 'پورسانت معرفی' : 'فروش')}</div>
+                <div className="text-[11px] text-[var(--muted)]">
+                  {new Date(e.createdAt).toLocaleDateString('fa-IR')} • سهم {e.sharePercent}٪
+                </div>
+              </div>
+              <div className="text-left">
+                <div className="font-bold">{formatToman(e.instructorAmountToman)}</div>
+                <span className={`text-[11px] font-bold ${e.settled ? 'text-[var(--success)]' : 'text-[var(--warning)]'}`}>
+                  {e.settled ? 'تسویه شده' : 'در انتظار'}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

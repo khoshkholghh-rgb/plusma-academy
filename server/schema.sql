@@ -115,6 +115,8 @@ ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS package_id TEXT;
 -- order itself is the invoice, stamped once with invoice_number on payment).
 ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS items JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS invoice_number TEXT UNIQUE;
+-- Phase 18: which instructor's referral link (if any) led to this order.
+ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS referral_code TEXT;
 
 CREATE TABLE IF NOT EXISTS audit_logs (
   id SERIAL PRIMARY KEY,
@@ -342,3 +344,26 @@ CREATE TABLE IF NOT EXISTS refund_requests (
   decided_by TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_refund_requests_order ON refund_requests(order_id);
+
+-- Phase 18: Instructor Revenue Network. Append-only ledger of real earnings
+-- from real sales and real referral commissions. settled/settled_at/
+-- settled_by record that an admin processed a payout manually (bank
+-- transfer outside this system) -- there is no payout API.
+CREATE TABLE IF NOT EXISTS instructor_earnings (
+  id TEXT PRIMARY KEY,
+  instructor_id TEXT NOT NULL REFERENCES users(id),
+  order_id TEXT NOT NULL REFERENCES orders(id),
+  item_type TEXT NOT NULL,
+  item_ref_id TEXT,
+  item_title TEXT,
+  gross_amount_toman BIGINT NOT NULL,
+  share_percent NUMERIC NOT NULL,
+  instructor_amount_toman BIGINT NOT NULL,
+  platform_amount_toman BIGINT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'sale',
+  settled BOOLEAN NOT NULL DEFAULT FALSE,
+  settled_at TIMESTAMPTZ,
+  settled_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_instructor_earnings_instructor ON instructor_earnings(instructor_id);
