@@ -1,4 +1,4 @@
-import { ArrowLeft, Award, BookOpen, Briefcase, Building2, CheckCircle2, Compass, FileText, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Award, BookOpen, Briefcase, Building2, CheckCircle2, Compass, FileText, Lightbulb, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
@@ -18,6 +18,12 @@ interface AssignedCourse {
   courseId: string;
   title: string;
   assignedAt: string;
+}
+
+interface RecommendedCourse {
+  courseId: string;
+  title: string;
+  reason: string;
 }
 
 const STUDENT_BENEFITS = [
@@ -83,6 +89,18 @@ export function DashboardPage() {
     let active = true;
     apiFetch<{ roles: CareerRoleMatch[] }>('/api/career/explore').then((res) => {
       if (active && res.roles[0]) setTopCareerRole(res.roles[0]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const [recommendedCourses, setRecommendedCourses] = useState<RecommendedCourse[]>([]);
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    apiFetch<{ items: RecommendedCourse[] }>('/api/recommendations/courses').then((res) => {
+      if (active) setRecommendedCourses(res.items);
     });
     return () => {
       active = false;
@@ -397,6 +415,29 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Phase 10: real, explainable course recommendations -- only rendered
+          when a real signal produced at least one item. */}
+      {recommendedCourses.length > 0 && (
+        <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <h2 className="font-extrabold text-base flex items-center gap-2">
+            <Lightbulb className="w-5 h-5 text-[var(--gold)]" />
+            <span>دوره‌های پیشنهادی برای شما</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {recommendedCourses.map((rec) => (
+              <Link
+                key={rec.courseId}
+                to={`/courses/${rec.courseId}`}
+                className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--primary)] transition space-y-1.5"
+              >
+                <div className="font-bold text-sm">{rec.title}</div>
+                <div className="text-[11px] text-[var(--muted)]">{rec.reason}</div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Corporate Academy: org membership + courses assigned by an employer */}
       <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">

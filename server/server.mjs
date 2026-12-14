@@ -1033,6 +1033,77 @@ app.get('/api/career/skill-gap/:roleId', requireAuth, (req, res) => {
   });
 });
 
+// ==================== Phase 10: Course Recommendations ====================
+// Real, explainable recommendations only -- never a popularity guess or a
+// fabricated "students also liked" list. Two real signals, in order:
+// 1) the real skill gap toward the user's best-matching real career role
+//    (same computation as the Skill Gap page, just without having to pick
+//    a role first);
+// 2) if that yields nothing (no career-role signal, or already fully
+//    matched), real courses in the same department as a course the user
+//    has actually completed.
+app.get('/api/recommendations/courses', requireAuth, (req, res) => {
+  const derivedSkills = getDerivedSkills(req.user.id);
+  const derived = Object.fromEntries(derivedSkills.map((s) => [s.skillId, s.level]));
+  const enrolledIds = new Set(db.enrollments?.[req.user.id] || []);
+  const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
+
+  // With zero real evidence, every role would score 0% and the "best match"
+  // would just be whichever role happens to come first in the list -- not a
+  // real signal. Only use the career-gap path once there is at least one
+  // real derived skill to base a "closest role" on.
+  let bestRole = null;
+  let bestMatchPct = -1;
+  if (derivedSkills.length > 0) {
+    (db.careerRoles || []).forEach((role) => {
+      const { matchPct } = computeRoleMatchPct(role, derived);
+      if (matchPct !== null && matchPct < 100 && matchPct > bestMatchPct) {
+        bestMatchPct = matchPct;
+        bestRole = role;
+      }
+    });
+  }
+
+  if (bestRole) {
+    const required = getRoleRequiredSkills(bestRole);
+    const gappedSkillIds = new Set(
+      required.filter((r) => (derived[r.skillId] || 0) < r.required).map((r) => r.skillId)
+    );
+    const items = [];
+    Object.entries(db.courseSkills || {}).forEach(([courseId, skillIds]) => {
+      if (enrolledIds.has(courseId)) return;
+      const covered = skillIds.filter((sid) => gappedSkillIds.has(sid));
+      if (covered.length === 0) return;
+      const course = db.courses.find((c) => c.id === courseId && c.status !== 'pending');
+      if (!course) return;
+      items.push({
+        courseId,
+        title: course.title,
+        reason: `پوشش شکاف مهارتی مسیر «${bestRole.title}»: ${covered.map((sid) => skillsById[sid]?.name).filter(Boolean).join('، ')}`,
+      });
+    });
+    if (items.length > 0) {
+      return res.json({ basis: 'career-gap', roleId: bestRole.id, roleTitle: bestRole.title, items: items.slice(0, 3) });
+    }
+  }
+
+  // Fallback: real courses in the same department as a course the user
+  // actually completed, that they are not already enrolled in.
+  const progress = db.progress?.[req.user.id] || {};
+  const completedDepts = new Set(
+    Object.entries(progress)
+      .filter(([, pct]) => Number(pct) >= 100)
+      .map(([courseId]) => db.courses.find((c) => c.id === courseId)?.dept)
+      .filter(Boolean)
+  );
+  const items = db.courses
+    .filter((c) => c.status !== 'pending' && completedDepts.has(c.dept) && !enrolledIds.has(c.id))
+    .slice(0, 3)
+    .map((c) => ({ courseId: c.id, title: c.title, reason: `در همان حوزه یکی از دوره‌های تکمیل‌شده شما (${c.deptLabel})` }));
+
+  res.json({ basis: items.length > 0 ? 'completed-department' : 'none', items });
+});
+
 // ==================== Phase 4: Evidence-based Job Matching ====================
 // Job applications are anonymous/guest submissions (name+phone, no account),
 // so there is no real evidence signal to show employers/ATS yet -- this stays
