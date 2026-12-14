@@ -679,6 +679,11 @@ export function createInitialDb() {
     // seeded with fake devices.
     sessions: [],
 
+    // Phase 24: Knowledge Hub / Resource Library -- real uploaded files
+    // only (standalone or tied to a real course). Empty by default; never
+    // seeded with placeholder documents.
+    resources: [],
+
     // Phase 5: per-course community Q&A -- empty by default, no seeded/fake posts.
     courseQuestions: [],
 

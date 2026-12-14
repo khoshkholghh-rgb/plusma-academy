@@ -268,6 +268,7 @@ export const LOCAL_NAV_LINKS = [
   { id: 'media', label: 'پادکست و ویدئو', to: '/media' },
   { id: 'assessments', label: 'مرکز ارزیابی مهارت', to: '/assessments' },
   { id: 'articles', label: 'مقالات', to: '/articles' },
+  { id: 'resources', label: 'کتابخانه منابع', to: '/resources' },
   { id: 'instructor-portal', label: 'اساتید', to: '/instructor-portal' },
   { id: 'corporate', label: 'سازمانی', to: '/corporate' },
 ];

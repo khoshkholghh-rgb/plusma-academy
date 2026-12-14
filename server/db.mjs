@@ -94,6 +94,9 @@ export function createDatabaseAdapter(dataDir) {
     // naturally expire, nothing breaks for an already-logged-in user.
     parsed.sessions = parsed.sessions || [];
 
+    // Phase 24: Knowledge Hub / Resource Library -- backfill.
+    parsed.resources = parsed.resources || [];
+
     // Phase 9: the talent pool used to be a hardcoded list of 3 fake
     // candidates shown to real employers. It is now always computed live
     // from real opted-in users with real evidence (see

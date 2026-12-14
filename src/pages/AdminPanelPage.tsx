@@ -23,7 +23,17 @@ import { type Course, type DepartmentId } from '../data/academyData';
 import { apiFetch } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
-type AdminTab = 'overview' | 'courses' | 'packages' | 'refunds' | 'settlements' | 'media' | 'articles' | 'podcasts' | 'settings';
+type AdminTab =
+  | 'overview'
+  | 'courses'
+  | 'packages'
+  | 'refunds'
+  | 'settlements'
+  | 'media'
+  | 'articles'
+  | 'podcasts'
+  | 'resources'
+  | 'settings';
 
 interface InstructorSettlementRow {
   instructorId: string;
@@ -165,6 +175,55 @@ function AdminPanelContent() {
     await apiFetch(`/api/admin/instructor-settlements/${instructorId}/settle`, { method: 'PATCH' });
     notify(`تسویه با «${instructorName}» ثبت شد (پرداخت دستی خارج از سیستم).`);
     loadSettlements();
+  };
+
+  // Phase 24: Knowledge Hub / Resource Library -- admin-only standalone
+  // (no-course) resources, e.g. a general career guide visible to every
+  // logged-in user. Course-tied resources are managed by instructors on
+  // their own courses (see ResourceManager in InstructorPortalPage).
+  const [resources, setResources] = useState<
+    { id: string; title: string; description: string; category: string; courseId: string | null; courseTitle: string; fileOriginalName: string; createdAt: string }[]
+  >([]);
+  const loadResources = () => {
+    apiFetch<{ resources: typeof resources }>('/api/instructor/resources').then((res) => {
+      setResources(res.resources || []);
+    });
+  };
+  useEffect(loadResources, []);
+  const [resTitle, setResTitle] = useState('');
+  const [resDescription, setResDescription] = useState('');
+  const [resCategory, setResCategory] = useState('راهنما');
+  const [resFile, setResFile] = useState<File | null>(null);
+  const [resBusy, setResBusy] = useState(false);
+  const [resMsg, setResMsg] = useState('');
+
+  const handleUploadResource = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!resFile || !resTitle.trim()) return;
+    setResBusy(true);
+    setResMsg('');
+    try {
+      const form = new FormData();
+      form.append('file', resFile);
+      form.append('title', resTitle.trim());
+      form.append('description', resDescription.trim());
+      form.append('category', resCategory.trim() || 'عمومی');
+      await apiFetch('/api/instructor/resources', { method: 'POST', body: form });
+      setResTitle('');
+      setResDescription('');
+      setResFile(null);
+      loadResources();
+      notify('منبع عمومی با موفقیت منتشر شد.');
+    } catch (err) {
+      setResMsg((err as Error).message || 'خطا در بارگذاری منبع.');
+    } finally {
+      setResBusy(false);
+    }
+  };
+
+  const handleDeleteResource = async (id: string) => {
+    await apiFetch(`/api/instructor/resources/${id}`, { method: 'DELETE' });
+    loadResources();
   };
 
   const handlePublishPackage = async (pkg: AdminPackage) => {
@@ -398,6 +457,7 @@ function AdminPanelContent() {
             { id: 'media', label: `کتابخانه رسانه (${mediaAssets.length})`, icon: ImageIcon },
             { id: 'articles', label: `مقالات (${articles.length})`, icon: FileText },
             { id: 'podcasts', label: `پادکست و ویدئو (${podcasts.length + videos.length})`, icon: Headphones },
+            { id: 'resources', label: `کتابخانه منابع (${resources.length})`, icon: BookOpen },
             { id: 'settings', label: 'گواهی، تخفیف و تنظیمات', icon: Settings },
           ] as const
         ).map((item) => {
@@ -1072,6 +1132,88 @@ function AdminPanelContent() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: KNOWLEDGE HUB / RESOURCE LIBRARY -- standalone (no-course) resources only.
+          Course-tied resources are managed by instructors on their own courses. */}
+      {tab === 'resources' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <form
+            onSubmit={handleUploadResource}
+            className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 h-fit"
+          >
+            <h2 className="font-extrabold text-base">انتشار منبع عمومی</h2>
+            <p className="text-xs text-[var(--muted)]">
+              این منابع برای همه کاربران لاگین‌شده قابل دانلود است (بدون نیاز به ثبت‌نام در دوره خاصی).
+            </p>
+            {resMsg && <div className="text-xs font-bold text-[var(--error)]">{resMsg}</div>}
+            <input
+              type="text"
+              value={resTitle}
+              onChange={(e) => setResTitle(e.target.value)}
+              placeholder="عنوان منبع"
+              required
+              className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+            />
+            <input
+              type="text"
+              value={resCategory}
+              onChange={(e) => setResCategory(e.target.value)}
+              placeholder="دسته‌بندی (مثلا: راهنمای عمومی)"
+              className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+            />
+            <textarea
+              rows={2}
+              value={resDescription}
+              onChange={(e) => setResDescription(e.target.value)}
+              placeholder="توضیح کوتاه (اختیاری)"
+              className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+            />
+            <input
+              type="file"
+              accept=".pdf,.docx,.xlsx,.pptx,.jpg,.jpeg,.png,.webp"
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setResFile(e.target.files?.[0] || null)}
+              className="text-xs"
+            />
+            <button
+              type="submit"
+              disabled={resBusy || !resFile || !resTitle.trim()}
+              className="inline-flex items-center justify-center gap-1.5 w-full px-4 py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold disabled:opacity-60"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {resBusy ? 'در حال انتشار...' : 'انتشار'}
+            </button>
+          </form>
+
+          <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2">
+            <h2 className="font-extrabold text-base mb-2">همه منابع ({resources.length})</h2>
+            {resources.length === 0 ? (
+              <p className="text-xs text-[var(--muted)]">هنوز منبعی منتشر نشده است.</p>
+            ) : (
+              resources.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold">{r.title}</div>
+                    <div className="text-[10px] text-[var(--muted)]">
+                      {r.courseTitle || 'عمومی'} • {r.category} • {r.fileOriginalName}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteResource(r.id)}
+                    className="p-1.5 rounded-lg text-[var(--error)] hover:bg-[var(--error)]/10 shrink-0"
+                    title="حذف منبع"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
