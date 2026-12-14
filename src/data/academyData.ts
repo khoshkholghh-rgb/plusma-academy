@@ -242,6 +242,7 @@ export const LOCAL_NAV_LINKS = [
   { id: 'copilot', label: 'دستیار مسیر شغلی', to: '/copilot' },
   { id: 'jobs', label: 'فرصت های شغلی', to: '/jobs' },
   { id: 'mentors', label: 'بازار منتورها', to: '/mentors' },
+  { id: 'packages', label: 'بسته‌های آموزشی', to: '/packages' },
   { id: 'employers', label: 'کارفرمایان', to: '/employers' },
   { id: 'paths', label: 'مسیر یادگیری', to: '/paths' },
   { id: 'media', label: 'پادکست و ویدئو', to: '/media' },

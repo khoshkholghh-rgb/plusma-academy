@@ -1,4 +1,4 @@
-import { ArrowLeft, Award, BookOpen, Briefcase, Building2, CheckCircle2, Compass, FileText, Lightbulb, ShoppingBag, Sparkles, TrendingUp, UserCheck } from 'lucide-react';
+import { ArrowLeft, Award, BookOpen, Briefcase, Building2, CheckCircle2, Compass, FileText, Layers, Lightbulb, ShoppingBag, Sparkles, TrendingUp, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
@@ -52,6 +52,14 @@ const MENTOR_SESSION_STATUS_LABEL: Record<MyMentorSession['status'], string> = {
   cancelled: 'لغو شده',
 };
 
+interface MyPackage {
+  id: string;
+  title: string;
+  type: string;
+  courses: { id: string; title: string; progress: number }[];
+  avgProgress: number;
+}
+
 const STUDENT_BENEFITS = [
   {
     icon: BookOpen,
@@ -88,15 +96,23 @@ export function DashboardPage() {
     certificates,
     user,
     verifyGatewayCallback,
+    markCoursesEnrolled,
   } = useAcademy();
   const [searchParams, setSearchParams] = useSearchParams();
   const [paymentBanner, setPaymentBanner] = useState<{ ok: boolean; message: string } | null>(null);
   const [myJobApplications, setMyJobApplications] = useState<MyJobApplication[]>([]);
   const [myMentorSessions, setMyMentorSessions] = useState<MyMentorSession[]>([]);
+  const [myPackages, setMyPackages] = useState<MyPackage[]>([]);
 
   const loadMentorSessions = () => {
     apiFetch<{ sessions: MyMentorSession[] }>('/api/me/mentor-sessions').then((res) => {
       setMyMentorSessions(res.sessions || []);
+    });
+  };
+
+  const loadMyPackages = () => {
+    apiFetch<{ packages: MyPackage[] }>('/api/me/packages').then((res) => {
+      setMyPackages(res.packages || []);
     });
   };
 
@@ -118,6 +134,13 @@ export function DashboardPage() {
   useEffect(() => {
     if (!user) return;
     loadMentorSessions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  // Phase 16: real package purchases.
+  useEffect(() => {
+    if (!user) return;
+    loadMyPackages();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
@@ -148,6 +171,37 @@ export function DashboardPage() {
           });
           setSearchParams({}, { replace: true });
           if (res.verified) loadMentorSessions();
+        })
+        .catch((err) => {
+          if (!active) return;
+          setPaymentBanner({ ok: false, message: err instanceof Error ? err.message : 'خطا در تایید پرداخت' });
+          setSearchParams({}, { replace: true });
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    // A package order is tagged with kind=package on the gateway return URL
+    // (see payment.mjs returnPath) so it never runs the cart-coupled
+    // verifyGatewayCallback logic below, which would look at the current
+    // cart instead of the package's actual courses.
+    if (kind === 'package') {
+      apiFetch<{ verified: boolean; refId?: string; order: { courseIds?: string[] } }>('/api/payments/verify', {
+        method: 'POST',
+        body: JSON.stringify({ orderId, authority }),
+      })
+        .then((res) => {
+          if (!active) return;
+          if (res.verified && res.order?.courseIds) {
+            markCoursesEnrolled(res.order.courseIds);
+          }
+          setPaymentBanner({
+            ok: res.verified,
+            message: res.verified ? `خرید بسته با موفقیت پرداخت شد. کد پیگیری: ${res.refId || ''}` : 'تایید پرداخت بسته انجام نشد.',
+          });
+          setSearchParams({}, { replace: true });
+          if (res.verified) loadMyPackages();
         })
         .catch((err) => {
           if (!active) return;
@@ -516,6 +570,35 @@ export function DashboardPage() {
           )}
           <Link to="/mentors" className="inline-block text-xs font-bold text-[var(--primary)] hover:underline">
             مشاهده بازار منتورها ←
+          </Link>
+        </div>
+
+        {/* My Packages (Phase 16) -- real bundled purchases, no fake data */}
+        <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <h2 className="font-extrabold text-base flex items-center gap-2">
+            <Layers className="w-5 h-5 text-[var(--primary)]" />
+            <span>بسته‌های من ({myPackages.length})</span>
+          </h2>
+          {myPackages.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">هنوز بسته‌ای خریداری نکرده اید.</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {myPackages.slice(0, 3).map((p) => (
+                <div key={p.id} className="p-3 rounded-xl bg-[var(--bg)] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold">{p.title}</span>
+                    <span className="text-[11px] text-[var(--muted)]">{p.courses.length} دوره</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[var(--border)] overflow-hidden">
+                    <div className="h-full bg-[var(--primary)]" style={{ width: `${p.avgProgress}%` }} />
+                  </div>
+                  <div className="text-[11px] text-[var(--muted)]">{p.avgProgress}٪ پیشرفت میانگین</div>
+                </div>
+              ))}
+            </div>
+          )}
+          <Link to="/packages" className="inline-block text-xs font-bold text-[var(--primary)] hover:underline">
+            مشاهده بسته‌های آموزشی ←
           </Link>
         </div>
 

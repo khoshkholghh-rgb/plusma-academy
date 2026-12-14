@@ -6,6 +6,7 @@ import {
   Clock,
   DollarSign,
   GraduationCap,
+  Layers,
   PlusCircle,
   Sparkles,
   Trash2,
@@ -425,6 +426,7 @@ function InstructorPortalContent() {
       </div>
 
       <MentorProfileSection />
+      <PackageSubmitSection />
     </div>
   );
 }
@@ -693,6 +695,216 @@ function MentorProfileSection() {
             </div>
           </div>
         )}
+      </div>
+    </Reveal>
+  );
+}
+
+interface InstructorPackage {
+  id: string;
+  title: string;
+  type: string;
+  description: string;
+  courseIds: string[];
+  priceNum: number;
+  status: 'published' | 'pending';
+  salesCount: number;
+}
+
+const PACKAGE_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: 'bundle', label: 'بسته ترکیبی' },
+  { value: 'career', label: 'بسته مسیر شغلی' },
+  { value: 'skill', label: 'بسته مهارتی' },
+];
+
+function PackageSubmitSection() {
+  const { courses } = useAcademy();
+  const publishedCourses = courses.filter((c) => c.status !== 'pending');
+
+  const [myPackages, setMyPackages] = useState<InstructorPackage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState('bundle');
+  const [description, setDescription] = useState('');
+  const [priceNum, setPriceNum] = useState('');
+  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const loadPackages = () => {
+    apiFetch<{ packages: InstructorPackage[] }>('/api/instructor/packages')
+      .then((res) => setMyPackages(res.packages || []))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(loadPackages, []);
+
+  const individualTotal = publishedCourses
+    .filter((c) => selectedCourseIds.includes(c.id))
+    .reduce((s, c) => s + (Number(c.priceNum) || 0), 0);
+
+  const toggleCourse = (id: string) => {
+    setSelectedCourseIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !description.trim() || selectedCourseIds.length < 2) return;
+    setSubmitting(true);
+    setMessage('');
+    try {
+      await apiFetch('/api/packages', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: title.trim(),
+          type,
+          description: description.trim(),
+          courseIds: selectedCourseIds,
+          priceNum: Math.max(0, Number(priceNum) || 0),
+        }),
+      });
+      setMessage('بسته شما ثبت شد و برای تایید نهایی به پنل مدیریت ارسال گردید.');
+      setTitle('');
+      setDescription('');
+      setPriceNum('');
+      setSelectedCourseIds([]);
+      loadPackages();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'خطا در ثبت بسته');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) return null;
+
+  return (
+    <Reveal>
+      <div className="p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-6">
+        <div className="flex items-center gap-2 font-extrabold text-lg">
+          <Layers className="w-5 h-5 text-[var(--primary)]" />
+          پیشنهاد بسته آموزشی جدید
+        </div>
+        <p className="text-xs text-[var(--muted)] leading-relaxed -mt-4">
+          چند دوره منتشرشده خود (یا سایر مدرسان) را با قیمتی ترکیبی در قالب یک بسته پیشنهاد دهید. بسته پس از تایید مدیر، در صفحه{' '}
+          <span className="font-bold text-[var(--primary)]">بسته‌های آموزشی</span> عمومی نمایش داده می‌شود.
+        </p>
+
+        {publishedCourses.length < 2 ? (
+          <p className="text-xs text-[var(--muted)]">
+            برای ساخت بسته، حداقل باید ۲ دوره منتشرشده در آکادمی وجود داشته باشد.
+          </p>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-[var(--muted)]">عنوان بسته</label>
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full mt-1 px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-sm"
+                  placeholder="مثلا: بسته جامع مدیریت پروژه های عمرانی"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-[var(--muted)]">نوع بسته</label>
+                <select
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                  className="w-full mt-1 px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-sm"
+                >
+                  {PACKAGE_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-[var(--muted)]">توضیح بسته</label>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+                className="w-full mt-1 px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-sm resize-none"
+                placeholder="این بسته چه ارزشی برای خریدار دارد؟"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-[var(--muted)]">دوره‌های این بسته (حداقل ۲ مورد)</label>
+              <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto p-1">
+                {publishedCourses.map((c) => (
+                  <label
+                    key={c.id}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition ${
+                      selectedCourseIds.includes(c.id)
+                        ? 'border-[var(--primary)] bg-[var(--primary)]/5'
+                        : 'border-[var(--border)] bg-[var(--bg)]'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedCourseIds.includes(c.id)}
+                      onChange={() => toggleCourse(c.id)}
+                      className="shrink-0"
+                    />
+                    <span className="flex-1 truncate">{c.title}</span>
+                    <span className="text-[var(--muted)] shrink-0">{(c.priceNum || 0).toLocaleString('fa-IR')}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div>
+                <label className="text-xs font-bold text-[var(--muted)]">قیمت ترکیبی بسته (تومان)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={priceNum}
+                  onChange={(e) => setPriceNum(e.target.value)}
+                  className="w-full mt-1 px-3 py-2 rounded-lg bg-[var(--bg)] border border-[var(--border)] text-sm"
+                  placeholder="0"
+                />
+              </div>
+              {selectedCourseIds.length > 0 && (
+                <p className="text-xs text-[var(--muted)]">
+                  مجموع قیمت جداگانه این {selectedCourseIds.length} دوره:{' '}
+                  <span className="font-bold">{individualTotal.toLocaleString('fa-IR')} تومان</span>
+                </p>
+              )}
+            </div>
+
+            {message && <p className="text-xs text-[var(--primary)] font-bold">{message}</p>}
+
+            <button
+              type="submit"
+              disabled={submitting || selectedCourseIds.length < 2}
+              className="px-5 py-2.5 rounded-lg bg-[var(--primary)] text-white text-sm font-bold hover:bg-[var(--primary-hover)] transition disabled:opacity-50"
+            >
+              {submitting ? 'در حال ثبت...' : 'ثبت بسته برای تایید'}
+            </button>
+          </form>
+        )}
+
+        <div className="space-y-2 pt-2 border-t border-[var(--border)]">
+          <div className="font-bold text-sm">بسته‌های ثبت‌شده من ({myPackages.length})</div>
+          {myPackages.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">هنوز بسته‌ای ثبت نکرده‌اید.</p>
+          ) : (
+            myPackages.map((p) => (
+              <div key={p.id} className="flex items-center justify-between px-3 py-2 rounded-lg bg-[var(--bg)] text-xs">
+                <span className="font-bold">{p.title}</span>
+                <span className={p.status === 'pending' ? 'text-[var(--warning)] font-bold' : 'text-[var(--success)] font-bold'}>
+                  {p.status === 'pending' ? 'در انتظار تایید' : 'منتشرشده'}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
       </div>
     </Reveal>
   );

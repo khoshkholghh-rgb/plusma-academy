@@ -127,6 +127,7 @@ interface AcademyContextValue {
   toggleCompare: (id: string) => void;
   clearCompare: () => void;
   enrolledIds: string[];
+  markCoursesEnrolled: (courseIds: string[]) => void;
   lessonProgress: Record<string, number>;
   updateCourseProgress: (id: string, percent: number) => Promise<void>;
   cartOpen: boolean;
@@ -558,6 +559,14 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Phase 16: lets a page outside this context (e.g. the package purchase
+  // flow, which calls /api/payments/checkout + verify directly rather than
+  // through checkoutOrder's cart-coupled flow) reflect newly-granted course
+  // access immediately, without a full reload.
+  const markCoursesEnrolled = (courseIds: string[]) => {
+    setEnrolledIds((prev) => Array.from(new Set([...prev, ...courseIds])));
+  };
+
   const checkoutOrder = async (payload: { fullName: string; phone: string; mode: string }) => {
     const res = await apiFetch<{
       order: { id: string; authority: string; orderToken?: string };
@@ -735,6 +744,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         toggleCompare,
         clearCompare,
         enrolledIds,
+        markCoursesEnrolled,
         lessonProgress,
         updateCourseProgress,
         cartOpen,
