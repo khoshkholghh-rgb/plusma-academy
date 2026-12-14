@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import { useAcademy } from '../context/AcademyContext';
 import { apiFetch } from '../lib/api';
+import { usePageMeta } from '../lib/seo';
 
 interface TeamMember {
   id: string;
@@ -135,6 +136,11 @@ function EmployerTeamPanel() {
 }
 
 export function CorporatePage() {
+  usePageMeta({
+    title: 'آموزش سازمانی پلاسما آکادمی | توانمندسازی تیم های فنی و مدیریتی',
+    description: 'توانمندسازی تیم های فنی، مالی و مدیریتی شرکت ها با آموزش سازمانی سفارشی و پیگیری مهارت های واقعی اعضای تیم.',
+    path: '/corporate',
+  });
   const { user } = useAcademy();
   const [company, setCompany] = useState('');
   const [contactName, setContactName] = useState('');

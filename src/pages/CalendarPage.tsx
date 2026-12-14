@@ -3,8 +3,14 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { CALENDAR_EVENTS } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 export function CalendarPage() {
+  usePageMeta({
+    title: 'تقویم آموزشی و رویدادهای پلاسما آکادمی',
+    description: 'زمان بندی دوره های حضوری اصفهان، دوره های آنلاین و وبینارهای رایگان پلاسما آکادمی.',
+    path: '/calendar',
+  });
   const [filter, setFilter] = useState<'همه' | 'در حال ثبت نام' | 'ثبت نام آزاد'>('همه');
   const { addToCart } = useAcademy();
 

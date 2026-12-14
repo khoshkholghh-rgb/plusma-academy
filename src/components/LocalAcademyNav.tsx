@@ -328,6 +328,8 @@ export function LocalAcademyNav({
                 onClick={() => setDockExpanded((v) => !v)}
                 className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[var(--primary)] text-white text-xs font-bold hover:opacity-95 transition"
                 title={dockExpanded ? 'بستن منو' : 'باز کردن منوی آکادمی'}
+                aria-label={dockExpanded ? 'بستن منو' : 'باز کردن منوی آکادمی'}
+                aria-expanded={dockExpanded}
               >
                 <motion.span
                   animate={{ rotate: dockExpanded ? 180 : 0 }}

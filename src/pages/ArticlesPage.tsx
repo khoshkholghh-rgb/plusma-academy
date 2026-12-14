@@ -3,14 +3,31 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MotionCard, Reveal } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
+import { usePageMeta } from '../lib/seo';
 
 export function ArticlesPage() {
   const { id } = useParams<{ id: string }>();
   const { publishedArticles } = useAcademy();
   const [category, setCategory] = useState('همه');
+  const activeArticle = id ? publishedArticles.find((a) => a.id === id) : undefined;
+
+  usePageMeta(
+    id
+      ? {
+          title: activeArticle ? `${activeArticle.title} | مقالات پلاسما آکادمی` : 'مقاله مورد نظر یافت نشد | پلاسما آکادمی',
+          description: activeArticle ? activeArticle.excerpt : 'این مقاله یافت نشد یا منتشر نشده است.',
+          path: `/articles/${id}`,
+          noindex: !activeArticle,
+        }
+      : {
+          title: 'مقالات تخصصی مهندسی، مالی و ابزارهای داده | پلاسما آکادمی',
+          description: 'دانشنامه و مقالات آموزشی پلاسما آکادمی در حوزه های مهندسی، مالی و ابزارهای داده که توسط تیم مدرسان منتشر می شوند.',
+          path: '/articles',
+        }
+  );
 
   if (id) {
-    const article = publishedArticles.find((a) => a.id === id);
+    const article = activeArticle;
     if (!article) {
       return (
         <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">

@@ -3,8 +3,14 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { type DepartmentId } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 export function CoursesPage() {
+  usePageMeta({
+    title: 'دوره های تخصصی پلاسما آکادمی | آموزش مهارت محور',
+    description: 'کاتالوگ دوره های تخصصی مهندسی، مالی، اداری و فناوری پلاسما آکادمی به همراه فیلتر حوزه، نحوه ارائه و قیمت.',
+    path: '/courses',
+  });
   const [searchParams, setSearchParams] = useSearchParams();
   const initialDept = (searchParams.get('dept') as DepartmentId) || 'all';
   const [dept, setDept] = useState<DepartmentId>(initialDept);

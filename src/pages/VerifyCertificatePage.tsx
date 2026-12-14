@@ -3,8 +3,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { type CertificateRecord } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 export function VerifyCertificatePage() {
+  usePageMeta({
+    title: 'استعلام و تایید اصالت گواهینامه | پلاسما آکادمی',
+    description: 'استعلام آنلاین اصالت گواهینامه های صادرشده توسط پلاسما آکادمی با کد گواهینامه.',
+    path: '/verify',
+  });
   const { certificates, verifyCertificateCode } = useAcademy();
   const [searchParams] = useSearchParams();
   const [code, setCode] = useState(searchParams.get('code') || '');

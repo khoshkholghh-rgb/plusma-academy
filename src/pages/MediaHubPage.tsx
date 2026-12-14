@@ -3,8 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { MotionCard, Reveal } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { type VideoLesson } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 export function MediaHubPage() {
+  usePageMeta({
+    title: 'پادکست ها، ویدئوها و اسلایدهای آموزشی تخصصی | پلاسما آکادمی',
+    description: 'مرکز رسانه پلاسما آکادمی: پادکست ها، ویدئوهای آموزشی و محتوای تخصصی رایگان در حوزه های مهندسی و مدیریت پروژه.',
+    path: '/media',
+  });
   const { podcasts, videos, siteSettings } = useAcademy();
 
   const [activePodId, setActivePodId] = useState(podcasts[0]?.id ?? '');
