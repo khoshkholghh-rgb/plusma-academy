@@ -1,6 +1,7 @@
 import { ArrowRight, Award, BookOpen, Briefcase, CheckCircle2, Clock, HelpCircle, ShoppingBag, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { CourseQAPanel } from '../components/CourseQAPanel';
 import { useAcademy } from '../context/AcademyContext';
 import { INSTRUCTORS } from '../data/academyData';
 import { usePageMeta } from '../lib/seo';
@@ -232,6 +233,8 @@ export function CourseDetailPage() {
           )}
         </aside>
       </div>
+
+      <CourseQAPanel courseId={course.id} />
     </div>
   );
 }

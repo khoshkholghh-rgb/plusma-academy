@@ -196,6 +196,8 @@ function buildPublicProfile(user, profile, viewerRole) {
     // Phase 3: Plusma Lab -- evidence-based badges + user-submitted real portfolio items.
     badges: getEarnedBadges(derivedSkills),
     portfolioItems: (profile.portfolioItems || []).map(sanitizePortfolioItem),
+    // Phase 5: community reputation, derived live from real helpful marks.
+    reputation: getReputationForUser(user.id),
   };
 }
 
@@ -785,6 +787,7 @@ app.get('/api/profile/me', requireAuth, (req, res) => {
     derivedSkills,
     badges: getEarnedBadges(derivedSkills),
     completedCourses,
+    reputation: getReputationForUser(req.user.id),
   });
 });
 
@@ -973,6 +976,113 @@ app.get('/api/jobs/:id/evidence-match', requireAuth, (req, res) => {
   const derived = Object.fromEntries(getDerivedSkills(req.user.id).map((s) => [s.skillId, s.level]));
   const { matchPct } = computeRoleMatchPct(role, derived);
   res.json({ matchPct, basis: 'career-role', roleId: role.id, roleTitle: role.title });
+});
+
+// ==================== Phase 5: Course Community Q&A + Reputation ====================
+// Reputation is never stored -- it is always recomputed from the real
+// helpfulBy marks on real answers, so it can never drift or be faked.
+
+function publicQuestion(q) {
+  return {
+    id: q.id,
+    courseId: q.courseId,
+    authorName: q.authorName,
+    title: q.title,
+    body: q.body,
+    createdAt: q.createdAt,
+    answers: (q.answers || []).map((a) => ({
+      id: a.id,
+      authorName: a.authorName,
+      isInstructor: !!a.isInstructor,
+      body: a.body,
+      createdAt: a.createdAt,
+      helpfulCount: (a.helpfulBy || []).length,
+    })),
+  };
+}
+
+function getReputationForUser(userId) {
+  let helpfulReceived = 0;
+  let answersGiven = 0;
+  (db.courseQuestions || []).forEach((q) => {
+    (q.answers || []).forEach((a) => {
+      if (a.userId === userId) {
+        answersGiven += 1;
+        helpfulReceived += (a.helpfulBy || []).length;
+      }
+    });
+  });
+  return { helpfulReceived, answersGiven };
+}
+
+app.get('/api/courses/:id/questions', (req, res) => {
+  const questions = (db.courseQuestions || [])
+    .filter((q) => q.courseId === req.params.id)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .map(publicQuestion);
+  res.json({ questions });
+});
+
+app.post('/api/courses/:id/questions', requireAuth, (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  const { title, body } = req.body || {};
+  if (!title || !String(title).trim()) return res.status(400).json({ error: 'عنوان سوال الزامی است.' });
+
+  const question = {
+    id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    courseId: course.id,
+    userId: req.user.id,
+    authorName: req.user.name,
+    title: String(title).slice(0, 200),
+    body: String(body || '').slice(0, 2000),
+    answers: [],
+    createdAt: new Date().toISOString(),
+  };
+  if (!db.courseQuestions) db.courseQuestions = [];
+  db.courseQuestions.push(question);
+  saveDb();
+  res.status(201).json({ question: publicQuestion(question) });
+});
+
+app.post('/api/courses/:courseId/questions/:questionId/answers', requireAuth, (req, res) => {
+  const question = (db.courseQuestions || []).find(
+    (q) => q.id === req.params.questionId && q.courseId === req.params.courseId
+  );
+  if (!question) return res.status(404).json({ error: 'سوال یافت نشد.' });
+  const { body } = req.body || {};
+  if (!body || !String(body).trim()) return res.status(400).json({ error: 'متن پاسخ الزامی است.' });
+
+  const answer = {
+    id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    userId: req.user.id,
+    authorName: req.user.name,
+    isInstructor: req.user.role === 'instructor' || req.user.role === 'admin',
+    body: String(body).slice(0, 2000),
+    helpfulBy: [],
+    createdAt: new Date().toISOString(),
+  };
+  question.answers.push(answer);
+  saveDb();
+  res.status(201).json({ question: publicQuestion(question) });
+});
+
+app.post('/api/courses/:courseId/questions/:questionId/answers/:answerId/helpful', requireAuth, (req, res) => {
+  const question = (db.courseQuestions || []).find(
+    (q) => q.id === req.params.questionId && q.courseId === req.params.courseId
+  );
+  if (!question) return res.status(404).json({ error: 'سوال یافت نشد.' });
+  const answer = question.answers.find((a) => a.id === req.params.answerId);
+  if (!answer) return res.status(404).json({ error: 'پاسخ یافت نشد.' });
+  if (answer.userId === req.user.id) {
+    return res.status(400).json({ error: 'نمی توانید پاسخ خودتان را مفید علامت بزنید.' });
+  }
+  if (!answer.helpfulBy) answer.helpfulBy = [];
+  const idx = answer.helpfulBy.indexOf(req.user.id);
+  if (idx === -1) answer.helpfulBy.push(req.user.id);
+  else answer.helpfulBy.splice(idx, 1);
+  saveDb();
+  res.json({ question: publicQuestion(question) });
 });
 
 // Student Progress

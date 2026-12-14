@@ -572,5 +572,8 @@ export function createInitialDb() {
     // docs/ACADEMY_IMPLEMENTATION_ROADMAP.md Phase 2 and schema.sql comment).
     assessments: [],
     assessmentResults: [],
+
+    // Phase 5: per-course community Q&A -- empty by default, no seeded/fake posts.
+    courseQuestions: [],
   };
 }
