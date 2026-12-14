@@ -681,5 +681,13 @@ export function createInitialDb() {
     // (direct purchase, package, corporate seat, admin grant), per the
     // "Source همیشه قابل Audit باشد" requirement.
     entitlements: [],
+
+    // Phase 17: real Order domain. refundRequests is the only new
+    // collection -- Order, OrderItem and Invoice are additive fields
+    // stamped onto the existing db.orders record at checkout/verify time
+    // rather than new tables, so no existing order read path breaks.
+    // Empty by default -- a refund request exists only when a real user
+    // asks for one on a real paid order.
+    refundRequests: [],
   };
 }

@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Layers,
   Plus,
+  ReceiptText,
   Settings,
   Trash2,
   Upload,
@@ -21,7 +22,19 @@ import { type Course, type DepartmentId } from '../data/academyData';
 import { apiFetch } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
-type AdminTab = 'overview' | 'courses' | 'packages' | 'media' | 'articles' | 'podcasts' | 'settings';
+type AdminTab = 'overview' | 'courses' | 'packages' | 'refunds' | 'media' | 'articles' | 'podcasts' | 'settings';
+
+interface AdminRefundRequest {
+  id: string;
+  orderId: string;
+  userId: string;
+  amountToman: number;
+  reason: string;
+  status: string;
+  adminNote?: string;
+  requestedAt: string;
+  order: { id: string; invoiceNumber: string | null; items: { title: string }[] } | null;
+}
 
 interface AdminPackage {
   id: string;
@@ -107,6 +120,25 @@ function AdminPanelContent() {
   useEffect(loadPackages, []);
 
   const packagePendingCount = packages.filter((p) => p.status === 'pending').length;
+
+  // Phase 17: refund requests. No payment gateway here exposes a real
+  // refund API, so "approve" only records the decision and "mark refunded"
+  // revokes access -- the money itself moves outside this system, which
+  // the UI states plainly rather than implying an automatic bank transfer.
+  const [refundRequests, setRefundRequests] = useState<AdminRefundRequest[]>([]);
+  const loadRefundRequests = () => {
+    apiFetch<{ refundRequests: AdminRefundRequest[] }>('/api/admin/refund-requests').then((res) => {
+      setRefundRequests(res.refundRequests || []);
+    });
+  };
+  useEffect(loadRefundRequests, []);
+  const refundPendingCount = refundRequests.filter((r) => r.status === 'در انتظار بررسی').length;
+
+  const handleRefundDecision = async (id: string, status: string) => {
+    await apiFetch(`/api/admin/refund-requests/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    notify(status === 'بازگشت داده شده' ? 'بازگشت وجه ثبت و دسترسی کاربر لغو شد.' : `وضعیت درخواست به «${status}» تغییر کرد.`);
+    loadRefundRequests();
+  };
 
   const handlePublishPackage = async (pkg: AdminPackage) => {
     await apiFetch(`/api/packages/${pkg.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'published' }) });
@@ -330,6 +362,7 @@ function AdminPanelContent() {
             { id: 'overview', label: 'نمای کلی', icon: LayoutDashboard },
             { id: 'courses', label: `دوره ها (${courses.length})`, icon: BookOpen },
             { id: 'packages', label: `بسته ها (${packages.length})`, icon: Layers },
+            { id: 'refunds', label: `بازگشت وجه (${refundPendingCount})`, icon: ReceiptText },
             { id: 'media', label: `کتابخانه رسانه (${mediaAssets.length})`, icon: ImageIcon },
             { id: 'articles', label: `مقالات (${articles.length})`, icon: FileText },
             { id: 'podcasts', label: `پادکست و ویدئو (${podcasts.length + videos.length})`, icon: Headphones },
@@ -491,6 +524,67 @@ function AdminPanelContent() {
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB: REFUNDS */}
+      {tab === 'refunds' && (
+        <div className="space-y-3">
+          <div className="p-4 rounded-xl bg-[var(--warning)]/10 border border-[var(--warning)]/30 text-xs text-[var(--muted)]">
+            درگاه پرداخت فعلی API بازگشت وجه خودکار ندارد؛ «بازگشت داده شده» فقط به این معناست که مبلغ به صورت دستی
+            (مثلا انتقال بانکی) خارج از این سیستم به کاربر برگردانده شده و دسترسی او همزمان لغو می‌شود.
+          </div>
+          {refundRequests.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">هنوز هیچ درخواست بازگشت وجهی ثبت نشده است.</p>
+          ) : (
+            refundRequests.map((r) => (
+              <div key={r.id} className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-bold text-sm">
+                      فاکتور {r.order?.invoiceNumber || r.orderId} •{' '}
+                      {(r.order?.items || []).map((i) => i.title).join('، ') || 'سفارش'}
+                    </div>
+                    <div className="text-xs text-[var(--muted)] mt-0.5">
+                      مبلغ: {r.amountToman.toLocaleString('fa-IR')} تومان • ثبت شده در{' '}
+                      {new Date(r.requestedAt).toLocaleDateString('fa-IR')}
+                    </div>
+                    <div className="text-xs mt-1">دلیل کاربر: {r.reason}</div>
+                  </div>
+                  <span
+                    className={`text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0 ${
+                      r.status === 'در انتظار بررسی'
+                        ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
+                        : r.status === 'رد شده'
+                        ? 'bg-[var(--error)]/15 text-[var(--error)]'
+                        : 'bg-[var(--success)]/15 text-[var(--success)]'
+                    }`}
+                  >
+                    {r.status}
+                  </span>
+                </div>
+                {r.status === 'در انتظار بررسی' && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRefundDecision(r.id, 'بازگشت داده شده')}
+                      className="px-3 py-2 rounded-xl bg-[var(--success)] text-white text-xs font-bold"
+                    >
+                      تایید و ثبت بازگشت وجه (لغو دسترسی)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRefundDecision(r.id, 'رد شده')}
+                      className="px-3 py-2 rounded-xl border border-[var(--error)]/40 text-[var(--error)] text-xs font-bold"
+                    >
+                      رد درخواست
+                    </button>
+                  </div>
+                )}
+                {r.adminNote && <div className="text-xs text-[var(--muted)]">یادداشت مدیر: {r.adminNote}</div>}
               </div>
             ))
           )}

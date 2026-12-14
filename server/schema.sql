@@ -111,6 +111,10 @@ CREATE TABLE IF NOT EXISTS orders (
   paid_at TIMESTAMPTZ
 );
 ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS package_id TEXT;
+-- Phase 17: order domain. items is the real line-item breakdown (the
+-- order itself is the invoice, stamped once with invoice_number on payment).
+ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS items JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE IF EXISTS orders ADD COLUMN IF NOT EXISTS invoice_number TEXT UNIQUE;
 
 CREATE TABLE IF NOT EXISTS audit_logs (
   id SERIAL PRIMARY KEY,
@@ -309,3 +313,32 @@ CREATE TABLE IF NOT EXISTS entitlements (
 );
 CREATE INDEX IF NOT EXISTS idx_entitlements_user ON entitlements(user_id);
 CREATE INDEX IF NOT EXISTS idx_packages_status ON packages(status);
+
+-- Phase 17: entitlements now also cover non-course product types (so far
+-- just mentor sessions) via type/ref_id, and a revocation is logged
+-- in-place (revoked_at/revoked_by) rather than deleted, so a refund never
+-- erases the original grant's history. course_id stays for the existing
+-- course-grant rows; new rows use type/ref_id instead.
+ALTER TABLE IF EXISTS entitlements ALTER COLUMN course_id DROP NOT NULL;
+ALTER TABLE IF EXISTS entitlements ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'course';
+ALTER TABLE IF EXISTS entitlements ADD COLUMN IF NOT EXISTS ref_id TEXT;
+ALTER TABLE IF EXISTS entitlements ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
+ALTER TABLE IF EXISTS entitlements ADD COLUMN IF NOT EXISTS revoked_by TEXT;
+
+-- Phase 17: refund requests. Recorded and admin-reviewed only -- no
+-- payment gateway here exposes a real refund API, so "بازگشت داده شده"
+-- means an admin processed the money manually (bank transfer) and this
+-- system revoked the access; it never claims an automatic gateway refund.
+CREATE TABLE IF NOT EXISTS refund_requests (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES orders(id),
+  user_id TEXT NOT NULL REFERENCES users(id),
+  amount_toman BIGINT NOT NULL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'در انتظار بررسی',
+  admin_note TEXT DEFAULT '',
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  decided_at TIMESTAMPTZ,
+  decided_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_refund_requests_order ON refund_requests(order_id);

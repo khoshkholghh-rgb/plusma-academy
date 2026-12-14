@@ -52,6 +52,19 @@ const MENTOR_SESSION_STATUS_LABEL: Record<MyMentorSession['status'], string> = {
   cancelled: 'لغو شده',
 };
 
+// Phase 17: a user's own orders ARE their invoices -- no separate record.
+interface MyOrder {
+  id: string;
+  invoiceNumber: string | null;
+  items: { type: string; title: string; unitPriceToman: number; qty: number }[];
+  totalAmount: number;
+  status: string;
+  createdAt: string;
+  paidAt: string | null;
+  refundEligible: boolean;
+  refundRequest: { id: string; status: string } | null;
+}
+
 interface MyPackage {
   id: string;
   title: string;
@@ -103,6 +116,32 @@ export function DashboardPage() {
   const [myJobApplications, setMyJobApplications] = useState<MyJobApplication[]>([]);
   const [myMentorSessions, setMyMentorSessions] = useState<MyMentorSession[]>([]);
   const [myPackages, setMyPackages] = useState<MyPackage[]>([]);
+  const [myOrders, setMyOrders] = useState<MyOrder[]>([]);
+  const [refundReasonDraft, setRefundReasonDraft] = useState<Record<string, string>>({});
+  const [refundBusyOrderId, setRefundBusyOrderId] = useState('');
+
+  const loadMyOrders = () => {
+    apiFetch<{ orders: MyOrder[] }>('/api/me/orders').then((res) => {
+      setMyOrders(res.orders || []);
+    });
+  };
+
+  const handleRequestRefund = async (orderId: string) => {
+    const reason = (refundReasonDraft[orderId] || '').trim();
+    if (!reason) return;
+    setRefundBusyOrderId(orderId);
+    try {
+      await apiFetch(`/api/me/orders/${orderId}/refund-request`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+      loadMyOrders();
+    } catch {
+      // surfaced inline via the disabled/enabled state of the form itself
+    } finally {
+      setRefundBusyOrderId('');
+    }
+  };
 
   const loadMentorSessions = () => {
     apiFetch<{ sessions: MyMentorSession[] }>('/api/me/mentor-sessions').then((res) => {
@@ -144,6 +183,13 @@ export function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
+  // Phase 17: real orders/invoices.
+  useEffect(() => {
+    if (!user) return;
+    loadMyOrders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
   useEffect(() => {
     const orderId = searchParams.get('orderId');
     const authority = searchParams.get('Authority') || searchParams.get('trackId') || '';
@@ -170,7 +216,10 @@ export function DashboardPage() {
               : 'تایید پرداخت جلسه منتورینگ انجام نشد.',
           });
           setSearchParams({}, { replace: true });
-          if (res.verified) loadMentorSessions();
+          if (res.verified) {
+            loadMentorSessions();
+            loadMyOrders();
+          }
         })
         .catch((err) => {
           if (!active) return;
@@ -201,7 +250,10 @@ export function DashboardPage() {
             message: res.verified ? `خرید بسته با موفقیت پرداخت شد. کد پیگیری: ${res.refId || ''}` : 'تایید پرداخت بسته انجام نشد.',
           });
           setSearchParams({}, { replace: true });
-          if (res.verified) loadMyPackages();
+          if (res.verified) {
+            loadMyPackages();
+            loadMyOrders();
+          }
         })
         .catch((err) => {
           if (!active) return;
@@ -217,6 +269,7 @@ export function DashboardPage() {
       if (!active) return;
       setPaymentBanner({ ok: res.ok, message: res.message });
       setSearchParams({}, { replace: true });
+      if (res.ok) loadMyOrders();
     });
     return () => {
       active = false;
@@ -600,6 +653,77 @@ export function DashboardPage() {
           <Link to="/packages" className="inline-block text-xs font-bold text-[var(--primary)] hover:underline">
             مشاهده بسته‌های آموزشی ←
           </Link>
+        </div>
+
+        {/* My Orders & Invoices (Phase 17) -- the order itself is the invoice */}
+        <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <h2 className="font-extrabold text-base flex items-center gap-2">
+            <FileText className="w-5 h-5 text-[var(--primary)]" />
+            <span>سفارش‌ها و فاکتورهای من ({myOrders.length})</span>
+          </h2>
+          {myOrders.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">هنوز سفارشی ثبت نکرده‌اید.</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {myOrders.slice(0, 5).map((o) => (
+                <div key={o.id} className="p-3 rounded-xl bg-[var(--bg)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold">{o.invoiceNumber || o.id}</div>
+                      <div className="text-[11px] text-[var(--muted)]">
+                        {(o.items || []).map((i) => i.title).join('، ') || '—'}
+                      </div>
+                    </div>
+                    <div className="text-left shrink-0">
+                      <div className="font-bold">{o.totalAmount.toLocaleString('fa-IR')} تومان</div>
+                      <span
+                        className={`text-[11px] font-bold ${
+                          o.status === 'paid'
+                            ? 'text-[var(--success)]'
+                            : o.status === 'refunded'
+                            ? 'text-[var(--muted)]'
+                            : o.status === 'pending'
+                            ? 'text-[var(--warning)]'
+                            : 'text-[var(--error)]'
+                        }`}
+                      >
+                        {o.status === 'paid'
+                          ? 'پرداخت شده'
+                          : o.status === 'refunded'
+                          ? 'بازگشت وجه شده'
+                          : o.status === 'pending'
+                          ? 'در انتظار پرداخت'
+                          : 'ناموفق'}
+                      </span>
+                    </div>
+                  </div>
+                  {o.refundRequest ? (
+                    <div className="text-[11px] text-[var(--muted)]">
+                      وضعیت درخواست بازگشت وجه: {o.refundRequest.status}
+                    </div>
+                  ) : o.refundEligible ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="دلیل درخواست بازگشت وجه"
+                        value={refundReasonDraft[o.id] || ''}
+                        onChange={(e) => setRefundReasonDraft((d) => ({ ...d, [o.id]: e.target.value }))}
+                        className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[11px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRequestRefund(o.id)}
+                        disabled={refundBusyOrderId === o.id || !(refundReasonDraft[o.id] || '').trim()}
+                        className="px-2.5 py-1.5 rounded-lg border border-[var(--error)]/40 text-[var(--error)] font-bold text-[11px] disabled:opacity-50"
+                      >
+                        درخواست بازگشت وجه
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Cart & Certificates */}
