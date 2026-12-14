@@ -207,3 +207,17 @@ CREATE TABLE IF NOT EXISTS assessment_results (
 
 CREATE INDEX IF NOT EXISTS idx_course_skills_course ON course_skills(course_id);
 CREATE INDEX IF NOT EXISTS idx_assessment_results_user ON assessment_results(user_id);
+
+-- Phase 5: per-course community Q&A. Reputation is never stored --
+-- it's always derived on read from helpfulBy counts across answers,
+-- so it can never drift from the real underlying marks.
+CREATE TABLE IF NOT EXISTS course_questions (
+  id TEXT PRIMARY KEY,
+  course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  answers JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_course_questions_course ON course_questions(course_id);

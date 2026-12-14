@@ -40,6 +40,8 @@ export function createDatabaseAdapter(dataDir) {
     parsed.professionalProfiles = parsed.professionalProfiles || {};
     parsed.assessments = parsed.assessments || [];
     parsed.assessmentResults = parsed.assessmentResults || [];
+    // Phase 5: per-course community Q&A (no fake/seeded questions).
+    parsed.courseQuestions = parsed.courseQuestions || [];
     parsed.talentPool = parsed.talentPool || [
       {
         code: 'TAL-101',

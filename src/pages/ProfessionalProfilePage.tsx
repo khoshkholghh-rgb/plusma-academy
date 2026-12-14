@@ -69,6 +69,7 @@ interface PublicProfile {
   certificates: CertificateSummary[];
   badges: Badge[];
   portfolioItems: PortfolioItem[];
+  reputation: { helpfulReceived: number; answersGiven: number };
   visibility?: VisibilitySettings;
 }
 
@@ -392,10 +393,18 @@ export function ProfessionalProfilePage() {
       </div>
 
       <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-5">
-        <h2 className="font-extrabold text-base flex items-center gap-2">
-          <FlaskConical className="w-5 h-5 text-[var(--primary)]" />
-          <span>پلاسما لب — نشان‌ها و نمونه‌کارهای واقعی</span>
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-extrabold text-base flex items-center gap-2">
+            <FlaskConical className="w-5 h-5 text-[var(--primary)]" />
+            <span>پلاسما لب — نشان‌ها و نمونه‌کارهای واقعی</span>
+          </h2>
+          {profile.reputation.answersGiven > 0 && (
+            <span className="text-xs font-semibold text-[var(--muted)]">
+              اعتبار انجمن: <strong className="text-[var(--primary)]">{profile.reputation.helpfulReceived}</strong> رای مفید از{' '}
+              {profile.reputation.answersGiven} پاسخ
+            </span>
+          )}
+        </div>
 
         {profile.badges.length === 0 ? (
           <p className="text-xs text-[var(--muted)]">با رسیدن سطح مهارت به حد تخصصی، نشان آن مهارت اینجا نمایش داده می‌شود.</p>
