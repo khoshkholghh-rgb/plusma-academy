@@ -112,30 +112,46 @@ function getDerivedSkills(userId) {
   const courseSkills = db.courseSkills || {};
   const quizResults = db.quizResults?.[userId] || {};
   const progress = db.progress?.[userId] || {};
-  const skillLevels = new Map(); // skillId -> { total, count }
+  const skillLevels = new Map(); // skillId -> { total, count, sources: Set }
+
+  const addEvidence = (skillId, level, source) => {
+    const entry = skillLevels.get(skillId) || { total: 0, count: 0, sources: new Set() };
+    entry.total += level;
+    entry.count += 1;
+    entry.sources.add(source);
+    skillLevels.set(skillId, entry);
+  };
 
   Object.entries(progress).forEach(([courseId, pct]) => {
     if (Number(pct) < 100) return;
     const skillIds = courseSkills[courseId] || [];
     const quiz = quizResults[courseId];
     const level = quiz ? Math.round((quiz.score / 10) * 10) / 10 : 6;
-    skillIds.forEach((skillId) => {
-      const entry = skillLevels.get(skillId) || { total: 0, count: 0 };
-      entry.total += level;
-      entry.count += 1;
-      skillLevels.set(skillId, entry);
-    });
+    skillIds.forEach((skillId) => addEvidence(skillId, level, 'course'));
+  });
+
+  // Phase 8: Assessment Center results are real, standalone evidence --
+  // a passed assessment contributes to the same skill levels as a course,
+  // never stored as a level itself, always recomputed from score/total.
+  const assessmentsById = Object.fromEntries((db.assessments || []).map((a) => [a.id, a]));
+  const assessmentResults = db.assessmentResults?.[userId] || {};
+  Object.entries(assessmentResults).forEach(([assessmentId, result]) => {
+    if (!result?.passed) return;
+    const assessment = assessmentsById[assessmentId];
+    if (!assessment) return;
+    const level = Math.round((result.score / result.total) * 10 * 10) / 10;
+    (assessment.skillIds || []).forEach((skillId) => addEvidence(skillId, level, 'assessment'));
   });
 
   const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
   return Array.from(skillLevels.entries())
     .filter(([skillId]) => skillsById[skillId])
-    .map(([skillId, { total, count }]) => ({
+    .map(([skillId, { total, count, sources }]) => ({
       skillId,
       name: skillsById[skillId].name,
       category: skillsById[skillId].category,
       level: Math.round((total / count) * 10) / 10,
-      evidence: 'course',
+      evidence: Array.from(sources).sort().join('+'),
     }));
 }
 
@@ -786,6 +802,12 @@ app.get('/api/profile/me', requireAuth, (req, res) => {
     const c = db.courses.find((course) => course.id === a.courseId);
     return { courseId: a.courseId, title: c?.title || a.courseId, assignedAt: a.assignedAt };
   });
+  const assessmentResults = Object.entries(db.assessmentResults?.[req.user.id] || {}).map(
+    ([assessmentId, result]) => {
+      const assessment = (db.assessments || []).find((a) => a.id === assessmentId);
+      return { assessmentId, title: assessment?.title || assessmentId, ...result };
+    }
+  );
 
   res.json({
     profile: { ...profile, portfolioItems: (profile.portfolioItems || []).map(sanitizePortfolioItem) },
@@ -794,6 +816,7 @@ app.get('/api/profile/me', requireAuth, (req, res) => {
     completedCourses,
     reputation: getReputationForUser(req.user.id),
     assignedCourses,
+    assessmentResults,
   });
 });
 
@@ -1185,6 +1208,69 @@ app.post('/api/corporate/team/:userId/assign-course', requireRole('employer', 'a
   db.courseAssignments[member.id].push({ courseId, assignedBy: req.user.id, assignedAt: new Date().toISOString() });
   saveDb();
   res.status(201).json({ ok: true });
+});
+
+// ==================== Phase 8: Assessment Center ====================
+// Real standalone skill assessments. Questions are public; correct answers
+// are never sent to the client before grading, and results are always
+// graded server-side against the same real question bank used here.
+const ASSESSMENT_PASS_RATIO = 0.6;
+
+app.get('/api/assessments', (_req, res) => {
+  const list = (db.assessments || []).map((a) => ({
+    id: a.id,
+    title: a.title,
+    type: a.type,
+    dept: a.dept,
+    durationMin: a.durationMin,
+    skillIds: a.skillIds,
+    questionCount: a.questions.length,
+  }));
+  res.json({ assessments: list });
+});
+
+app.get('/api/assessments/:id', (req, res) => {
+  const assessment = (db.assessments || []).find((a) => a.id === req.params.id);
+  if (!assessment) return res.status(404).json({ error: 'ارزیابی یافت نشد.' });
+  res.json({
+    id: assessment.id,
+    title: assessment.title,
+    type: assessment.type,
+    dept: assessment.dept,
+    durationMin: assessment.durationMin,
+    skillIds: assessment.skillIds,
+    questions: assessment.questions.map((q) => ({ id: q.id, text: q.text, options: q.options })),
+  });
+});
+
+app.post('/api/assessments/:id/submit', requireAuth, (req, res) => {
+  const assessment = (db.assessments || []).find((a) => a.id === req.params.id);
+  if (!assessment) return res.status(404).json({ error: 'ارزیابی یافت نشد.' });
+  const { answers } = req.body || {};
+  if (!answers || typeof answers !== 'object') {
+    return res.status(400).json({ error: 'پاسخ‌ها ارسال نشده است.' });
+  }
+
+  let score = 0;
+  const correctAnswers = {};
+  assessment.questions.forEach((q) => {
+    correctAnswers[q.id] = q.correctIndex;
+    if (Number(answers[q.id]) === q.correctIndex) score += 1;
+  });
+  const total = assessment.questions.length;
+  const passed = score / total >= ASSESSMENT_PASS_RATIO;
+
+  if (!db.assessmentResults) db.assessmentResults = {};
+  if (!db.assessmentResults[req.user.id]) db.assessmentResults[req.user.id] = {};
+  db.assessmentResults[req.user.id][assessment.id] = {
+    score,
+    total,
+    passed,
+    submittedAt: new Date().toISOString(),
+  };
+  saveDb();
+
+  res.json({ score, total, passed, correctAnswers });
 });
 
 // ==================== ADMIN-ONLY ENDPOINTS ====================

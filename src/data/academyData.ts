@@ -243,6 +243,7 @@ export const LOCAL_NAV_LINKS = [
   { id: 'employers', label: 'کارفرمایان', to: '/employers' },
   { id: 'paths', label: 'مسیر یادگیری', to: '/paths' },
   { id: 'media', label: 'پادکست و ویدئو', to: '/media' },
+  { id: 'assessments', label: 'مرکز ارزیابی مهارت', to: '/assessments' },
   { id: 'articles', label: 'مقالات', to: '/articles' },
   { id: 'instructor-portal', label: 'اساتید', to: '/instructor-portal' },
   { id: 'corporate', label: 'سازمانی', to: '/corporate' },
