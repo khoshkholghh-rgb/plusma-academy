@@ -27,11 +27,18 @@ const PRIVATE_DIR = path.join(DATA_DIR, 'private');
 // direct public URL at all. The only way to it is the short-lived signed
 // token issued by GET /api/lms/courses/:id/lessons/:lessonKey/video-token.
 const LESSON_VIDEOS_DIR = path.join(PRIVATE_DIR, 'lesson-videos');
+// Phase 20: Plusma Lab scenario-exercise file attachments (a student's own
+// submitted work -- a checklist photo, an Excel file, a report). Private
+// for the same reason as lesson videos: never a guessable public URL, only
+// the submitter, the course's own instructor, or an admin can fetch one
+// (see GET /api/lab-submissions/:id/file).
+const LAB_SUBMISSIONS_DIR = path.join(PRIVATE_DIR, 'lab-submissions');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_DIR, { recursive: true });
 fs.mkdirSync(LESSON_VIDEOS_DIR, { recursive: true });
+fs.mkdirSync(LAB_SUBMISSIONS_DIR, { recursive: true });
 
 const dbAdapter = createDatabaseAdapter(DATA_DIR);
 let db = dbAdapter.loadJson();
@@ -343,6 +350,21 @@ function getDerivedSkills(userId) {
     (assessment.skillIds || []).forEach((skillId) => addEvidence(skillId, level, 'assessment'));
   });
 
+  // Phase 20: Plusma Lab scenario exercises. Only a REVIEWED submission with
+  // a real instructor-given skillLevel contributes -- never the submission
+  // itself, and never before a human has actually looked at it. This is
+  // deliberately the only evidence source in the whole Skill Graph that
+  // isn't auto-graded: a human attests to it, which is exactly the point of
+  // a practical/scenario exercise a multiple-choice quiz can't capture.
+  const labExercisesById = Object.fromEntries((db.labExercises || []).map((e) => [e.id, e]));
+  (db.labSubmissions || [])
+    .filter((s) => s.userId === userId && s.status === 'reviewed' && typeof s.skillLevel === 'number')
+    .forEach((s) => {
+      const exercise = labExercisesById[s.exerciseId];
+      if (!exercise) return;
+      (exercise.skillIds || []).forEach((skillId) => addEvidence(skillId, s.skillLevel, 'lab'));
+    });
+
   const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
   return Array.from(skillLevels.entries())
     .filter(([skillId]) => skillsById[skillId])
@@ -490,6 +512,52 @@ const lessonVideoUpload = multer({
   storage: lessonVideoStorage,
   limits: { fileSize: 1024 * 1024 * 1024 },
   fileFilter: lessonVideoFileFilter,
+});
+
+// Phase 20: Plusma Lab submission attachments -- a real deliverable the
+// student is submitting for review (a checklist photo, an Excel sheet, a
+// report), so document types matter here in a way they don't for the
+// general media-library upload above (which is just images/audio/video for
+// site content).
+const labSubmissionStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, LAB_SUBMISSIONS_DIR),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.bin';
+    cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+  },
+});
+
+const ALLOWED_LAB_SUBMISSION_TYPES = {
+  image: { mimePrefix: 'image/', extensions: ['.jpg', '.jpeg', '.png', '.gif', '.webp'] },
+  pdf: { mimePrefix: 'application/pdf', extensions: ['.pdf'] },
+  docx: {
+    mimePrefix: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    extensions: ['.docx'],
+  },
+  xlsx: {
+    mimePrefix: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    extensions: ['.xlsx'],
+  },
+};
+
+function labSubmissionFileFilter(_req, file, cb) {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+  const matches = Object.values(ALLOWED_LAB_SUBMISSION_TYPES).some(
+    (category) => mime.startsWith(category.mimePrefix) && category.extensions.includes(ext)
+  );
+  if (!matches) {
+    const err = new Error('فقط فایل تصویر، PDF، Word (docx) یا Excel (xlsx) برای تمرین آزمایشگاه قابل بارگذاری است.');
+    err.isClientValidationError = true;
+    return cb(err);
+  }
+  cb(null, true);
+}
+
+const labSubmissionUpload = multer({
+  storage: labSubmissionStorage,
+  limits: { fileSize: 50 * 1024 * 1024 },
+  fileFilter: labSubmissionFileFilter,
 });
 
 // Allowed cross-origin callers for the API. Auth here is a Bearer token
@@ -2126,6 +2194,210 @@ app.get('/api/profile/:username', (req, res) => {
       : publicView,
     isOwner,
   });
+});
+
+// ==================== Phase 20: Plusma Lab (Scenario Exercises) ====================
+// Real scenario-based practice with real human feedback -- not a code
+// sandbox (most courses here are non-programming: QC inspection, tax,
+// Excel) and not another auto-graded quiz (that already exists via the LMS
+// timed assessment). A student answers a real scenario and may attach a
+// real file; the course's own instructor reviews it and gives written
+// feedback plus a skill level, which is the only thing that ever feeds the
+// Skill Graph (see the 'lab' evidence source in getDerivedSkills above).
+
+function sanitizeLabSubmission(sub, { includeFeedback = true } = {}) {
+  return {
+    id: sub.id,
+    exerciseId: sub.exerciseId,
+    userId: sub.userId,
+    textAnswer: sub.textAnswer,
+    hasFile: Boolean(sub.fileId),
+    fileOriginalName: sub.fileOriginalName || '',
+    status: sub.status,
+    instructorFeedback: includeFeedback ? sub.instructorFeedback || '' : undefined,
+    skillLevel: includeFeedback ? sub.skillLevel ?? null : undefined,
+    submittedAt: sub.submittedAt,
+    reviewedAt: sub.reviewedAt || null,
+  };
+}
+
+// Student view: a course's lab exercises plus this student's own latest
+// submission (if any) for each -- requires the same real access check as
+// the rest of the LMS.
+app.get('/api/lms/courses/:id/lab-exercises', requireAuth, (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!hasLmsAccess(req.user, course)) {
+    return res.status(403).json({ error: 'برای دسترسی به این دوره باید ابتدا ثبت نام یا خرید را تکمیل کنید.' });
+  }
+  const exercises = (db.labExercises || []).filter((e) => e.courseId === course.id);
+  const mySubs = (db.labSubmissions || []).filter((s) => s.userId === req.user.id);
+  const result = exercises.map((e) => {
+    const subsForExercise = mySubs.filter((s) => s.exerciseId === e.id).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+    return {
+      id: e.id,
+      title: e.title,
+      scenario: e.scenario,
+      skillIds: e.skillIds || [],
+      latestSubmission: subsForExercise[0] ? sanitizeLabSubmission(subsForExercise[0]) : null,
+    };
+  });
+  res.json({ exercises: result });
+});
+
+// Student submits a scenario answer (+ optional file). Resubmission is
+// always allowed -- each is a new, separate record (append-only, same as
+// the rest of this codebase); getDerivedSkills only ever reads reviewed
+// submissions, so an unreviewed resubmission never double-counts evidence.
+app.post(
+  '/api/lms/courses/:id/lab-exercises/:exerciseId/submit',
+  requireAuth,
+  labSubmissionUpload.single('file'),
+  (req, res) => {
+    const course = db.courses.find((c) => c.id === req.params.id);
+    if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+    if (!hasLmsAccess(req.user, course)) {
+      return res.status(403).json({ error: 'برای دسترسی به این دوره باید ابتدا ثبت نام یا خرید را تکمیل کنید.' });
+    }
+    const exercise = (db.labExercises || []).find((e) => e.id === req.params.exerciseId && e.courseId === course.id);
+    if (!exercise) return res.status(404).json({ error: 'تمرین یافت نشد.' });
+    const textAnswer = String(req.body?.textAnswer || '').trim();
+    if (!textAnswer) return res.status(400).json({ error: 'پاسخ متنی الزامی است.' });
+
+    const submission = {
+      id: `lab-sub-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      exerciseId: exercise.id,
+      courseId: course.id,
+      userId: req.user.id,
+      textAnswer: textAnswer.slice(0, 5000),
+      fileId: req.file?.filename || null,
+      fileOriginalName: req.file?.originalname || '',
+      status: 'pending',
+      instructorFeedback: null,
+      skillLevel: null,
+      submittedAt: new Date().toISOString(),
+      reviewedAt: null,
+      reviewedBy: null,
+    };
+    if (!db.labSubmissions) db.labSubmissions = [];
+    db.labSubmissions.push(submission);
+    saveDb();
+    res.status(201).json({ submission: sanitizeLabSubmission(submission) });
+  }
+);
+
+// Instructor/admin: create a scenario exercise for a course they own.
+// skillIds are validated against the course's own real skillIds (never an
+// arbitrary skill the course doesn't actually teach) and against real
+// db.skills entries, so a lab exercise can never fabricate a new skill.
+app.post('/api/instructor/courses/:courseId/lab-exercises', requireRole('instructor', 'admin'), (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.courseId);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!courseOwnedBy(course, req.user)) {
+    return res.status(403).json({ error: 'شما مالک این دوره نیستید.' });
+  }
+  const { title, scenario, skillIds } = req.body || {};
+  if (!String(title || '').trim() || !String(scenario || '').trim()) {
+    return res.status(400).json({ error: 'عنوان و متن سناریو الزامی است.' });
+  }
+  const courseSkillIds = new Set(db.courseSkills?.[course.id] || []);
+  const realSkillIds = new Set((db.skills || []).map((s) => s.id));
+  const chosenSkillIds = Array.isArray(skillIds)
+    ? skillIds.filter((sid) => courseSkillIds.has(sid) && realSkillIds.has(sid))
+    : [];
+
+  const exercise = {
+    id: `lab-ex-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    courseId: course.id,
+    title: String(title).trim().slice(0, 200),
+    scenario: String(scenario).trim().slice(0, 3000),
+    skillIds: chosenSkillIds,
+    createdBy: req.user.id,
+    createdAt: new Date().toISOString(),
+  };
+  if (!db.labExercises) db.labExercises = [];
+  db.labExercises.push(exercise);
+  saveDb();
+  res.status(201).json({ exercise });
+});
+
+app.get('/api/instructor/courses/:courseId/lab-exercises', requireRole('instructor', 'admin'), (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.courseId);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!courseOwnedBy(course, req.user)) {
+    return res.status(403).json({ error: 'شما مالک این دوره نیستید.' });
+  }
+  const exercises = (db.labExercises || []).filter((e) => e.courseId === course.id);
+  const submissions = (db.labSubmissions || []).filter((s) => s.courseId === course.id);
+  res.json({
+    exercises: exercises.map((e) => ({
+      ...e,
+      submissions: submissions
+        .filter((s) => s.exerciseId === e.id)
+        .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
+        .map((s) => sanitizeLabSubmission(s)),
+    })),
+  });
+});
+
+app.delete('/api/instructor/courses/:courseId/lab-exercises/:exerciseId', requireRole('instructor', 'admin'), (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.courseId);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!courseOwnedBy(course, req.user)) {
+    return res.status(403).json({ error: 'شما مالک این دوره نیستید.' });
+  }
+  const hasSubmissions = (db.labSubmissions || []).some((s) => s.exerciseId === req.params.exerciseId);
+  if (hasSubmissions) {
+    return res.status(400).json({ error: 'این تمرین پاسخ ثبت‌شده دارد و برای حفظ شواهد مهارتی قابل حذف نیست.' });
+  }
+  const before = db.labExercises.length;
+  db.labExercises = db.labExercises.filter((e) => e.id !== req.params.exerciseId);
+  if (db.labExercises.length === before) return res.status(404).json({ error: 'تمرین یافت نشد.' });
+  saveDb();
+  res.json({ ok: true });
+});
+
+// Instructor/admin review -- the only place skillLevel (1-10) is ever set,
+// always by a human, never computed. This is what turns a submission into
+// real Skill Graph evidence on the student's next getDerivedSkills read.
+app.patch('/api/instructor/lab-submissions/:submissionId/review', requireRole('instructor', 'admin'), (req, res) => {
+  const submission = (db.labSubmissions || []).find((s) => s.id === req.params.submissionId);
+  if (!submission) return res.status(404).json({ error: 'پاسخ یافت نشد.' });
+  const course = db.courses.find((c) => c.id === submission.courseId);
+  if (!course || !courseOwnedBy(course, req.user)) {
+    return res.status(403).json({ error: 'شما مجوز بررسی این پاسخ را ندارید.' });
+  }
+  const { feedback, skillLevel } = req.body || {};
+  const level = Number(skillLevel);
+  if (!String(feedback || '').trim()) return res.status(400).json({ error: 'بازخورد متنی الزامی است.' });
+  if (!Number.isFinite(level) || level < 1 || level > 10) {
+    return res.status(400).json({ error: 'سطح مهارت باید عددی بین ۱ تا ۱۰ باشد.' });
+  }
+  submission.status = 'reviewed';
+  submission.instructorFeedback = String(feedback).trim().slice(0, 2000);
+  submission.skillLevel = Math.round(level * 10) / 10;
+  submission.reviewedAt = new Date().toISOString();
+  submission.reviewedBy = req.user.id;
+  saveDb();
+  res.json({ submission: sanitizeLabSubmission(submission) });
+});
+
+// File download -- only the submitter themself, the course's own
+// instructor, or an admin. Not a static /uploads path and not a signed
+// query token (a plain authenticated fetch-as-blob works fine here, unlike
+// the lesson-video <video> tag case, since this is a one-shot download).
+app.get('/api/lab-submissions/:id/file', requireAuth, (req, res) => {
+  const submission = (db.labSubmissions || []).find((s) => s.id === req.params.id);
+  if (!submission || !submission.fileId) return res.status(404).json({ error: 'فایلی یافت نشد.' });
+  const course = db.courses.find((c) => c.id === submission.courseId);
+  const allowed =
+    req.user.role === 'admin' || req.user.id === submission.userId || (course && courseOwnedBy(course, req.user));
+  if (!allowed) return res.status(403).json({ error: 'شما مجوز دسترسی به این فایل را ندارید.' });
+
+  const filePath = path.join(LAB_SUBMISSIONS_DIR, submission.fileId);
+  if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'فایل روی سرور یافت نشد.' });
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.download(filePath, submission.fileOriginalName || submission.fileId);
 });
 
 // ==================== Phase 2: Career Explorer & Skill Gap Analysis ====================

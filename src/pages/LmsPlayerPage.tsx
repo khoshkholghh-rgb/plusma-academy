@@ -1,4 +1,4 @@
-import { Award, Clock, Lock, PlayCircle, Printer, ShieldCheck } from 'lucide-react';
+import { Award, Clock, FlaskConical, Lock, Paperclip, PlayCircle, Printer, ShieldCheck } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -391,7 +391,166 @@ export function LmsPlayerPage() {
               </div>
             </div>
           )}
+
+          <LabExercisesSection courseId={course.id} />
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface LabSubmission {
+  id: string;
+  status: 'pending' | 'reviewed';
+  textAnswer: string;
+  hasFile: boolean;
+  fileOriginalName: string;
+  instructorFeedback?: string;
+  skillLevel?: number | null;
+  submittedAt: string;
+}
+
+interface LabExercise {
+  id: string;
+  title: string;
+  scenario: string;
+  skillIds: string[];
+  latestSubmission: LabSubmission | null;
+}
+
+// Phase 20: Plusma Lab -- real scenario exercises with real human feedback,
+// not a code sandbox (most courses here aren't programming) and not
+// another auto-graded quiz. The server never fabricates a skill level --
+// only a reviewed submission shows feedback/level, so an unreviewed one
+// honestly shows "در انتظار بررسی" and nothing more.
+function LabExercisesSection({ courseId }: { courseId: string }) {
+  const [exercises, setExercises] = useState<LabExercise[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [files, setFiles] = useState<Record<string, File | undefined>>({});
+  const [submittingId, setSubmittingId] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const load = () => {
+    apiFetch<{ exercises: LabExercise[] }>(`/api/lms/courses/${courseId}/lab-exercises`)
+      .then((res) => setExercises(res.exercises || []))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId]);
+
+  const handleSubmit = async (exerciseId: string) => {
+    const textAnswer = (drafts[exerciseId] || '').trim();
+    if (!textAnswer) return;
+    setSubmittingId(exerciseId);
+    setErrorMsg('');
+    try {
+      const form = new FormData();
+      form.append('textAnswer', textAnswer);
+      const file = files[exerciseId];
+      if (file) form.append('file', file);
+      await apiFetch(`/api/lms/courses/${courseId}/lab-exercises/${exerciseId}/submit`, {
+        method: 'POST',
+        body: form,
+      });
+      setDrafts((prev) => ({ ...prev, [exerciseId]: '' }));
+      setFiles((prev) => ({ ...prev, [exerciseId]: undefined }));
+      load();
+    } catch (err) {
+      setErrorMsg((err as Error).message || 'ثبت پاسخ ناموفق بود.');
+    } finally {
+      setSubmittingId('');
+    }
+  };
+
+  if (loading || exercises.length === 0) return null;
+
+  return (
+    <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-5">
+      <div className="flex items-center gap-2 text-xs font-bold text-[var(--primary)]">
+        <FlaskConical className="w-4 h-4" />
+        <span>آزمایشگاه پلاسما — تمرین سناریومحور</span>
+      </div>
+      <p className="text-xs text-[var(--muted)] leading-relaxed">
+        به سناریوی واقعی زیر پاسخ دهید و در صورت نیاز فایل پیوست کنید. مدرس دوره پاسخ شما را بررسی و بازخورد واقعی
+        می‌دهد؛ تا پیش از بررسی مدرس، هیچ سطح مهارتی ثبت نمی‌شود.
+      </p>
+      {errorMsg && <div className="text-xs font-bold text-[var(--error)]">{errorMsg}</div>}
+
+      <div className="space-y-5">
+        {exercises.map((ex) => {
+          const sub = ex.latestSubmission;
+          return (
+            <div key={ex.id} className="p-4 rounded-2xl bg-[var(--bg)] border border-[var(--border)] space-y-3">
+              <div className="font-extrabold text-sm">{ex.title}</div>
+              <p className="text-xs text-[var(--muted)] leading-relaxed whitespace-pre-wrap">{ex.scenario}</p>
+
+              {sub && (
+                <div className="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold">آخرین پاسخ شما</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                        sub.status === 'reviewed'
+                          ? 'bg-[var(--success)]/15 text-[var(--success)]'
+                          : 'bg-[var(--warning)]/15 text-[var(--warning)]'
+                      }`}
+                    >
+                      {sub.status === 'reviewed' ? 'بررسی شده' : 'در انتظار بررسی مدرس'}
+                    </span>
+                  </div>
+                  <p className="text-[var(--muted)] whitespace-pre-wrap">{sub.textAnswer}</p>
+                  {sub.hasFile && (
+                    <div className="flex items-center gap-1.5 text-[var(--primary)]">
+                      <Paperclip className="w-3.5 h-3.5" />
+                      <span>{sub.fileOriginalName || 'فایل پیوست'}</span>
+                    </div>
+                  )}
+                  {sub.status === 'reviewed' && (
+                    <div className="pt-2 border-t border-[var(--border)] space-y-1">
+                      <div className="font-bold text-[var(--primary)]">بازخورد مدرس:</div>
+                      <p className="whitespace-pre-wrap">{sub.instructorFeedback}</p>
+                      {typeof sub.skillLevel === 'number' && (
+                        <div className="font-bold">سطح مهارت ثبت‌شده: {sub.skillLevel} از ۱۰</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <textarea
+                value={drafts[ex.id] || ''}
+                onChange={(e) => setDrafts((prev) => ({ ...prev, [ex.id]: e.target.value }))}
+                placeholder="پاسخ خود به این سناریو را اینجا بنویسید..."
+                rows={3}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs resize-y"
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="px-3 py-2 rounded-xl border border-[var(--border)] text-[11px] font-bold cursor-pointer">
+                  {files[ex.id]?.name || 'پیوست فایل (اختیاری)'}
+                  <input
+                    type="file"
+                    accept="image/*,.pdf,.docx,.xlsx"
+                    className="hidden"
+                    onChange={(e) => setFiles((prev) => ({ ...prev, [ex.id]: e.target.files?.[0] }))}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={submittingId === ex.id || !(drafts[ex.id] || '').trim()}
+                  onClick={() => handleSubmit(ex.id)}
+                  className="px-5 py-2 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-bold disabled:opacity-60"
+                >
+                  {submittingId === ex.id ? 'در حال ارسال...' : 'ثبت پاسخ'}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -662,6 +662,13 @@ export function createInitialDb() {
     // userId -> { [assessmentId]: { score, total, passed, submittedAt } }
     assessmentResults: {},
 
+    // Phase 20: Plusma Lab -- real scenario exercises per course, created by
+    // that course's own instructor, with a real human-reviewed submission
+    // (see getDerivedSkills' 'lab' evidence source above). Empty by default;
+    // no seeded/fake exercises or submissions.
+    labExercises: [],
+    labSubmissions: [],
+
     // Phase 5: per-course community Q&A -- empty by default, no seeded/fake posts.
     courseQuestions: [],
 

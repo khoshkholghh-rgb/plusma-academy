@@ -5,8 +5,11 @@ import {
   CheckCircle2,
   Clock,
   DollarSign,
+  Download,
+  FlaskConical,
   GraduationCap,
   Layers,
+  Paperclip,
   PlusCircle,
   Sparkles,
   Trash2,
@@ -21,7 +24,7 @@ import { AuthGate } from '../components/AuthGate';
 import { Reveal, Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { type Course, type DepartmentId } from '../data/academyData';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getAuthToken } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
 const INSTRUCTOR_BENEFITS = [
@@ -442,6 +445,7 @@ function InstructorPortalContent() {
       )}
 
       <LessonVideoManager />
+      <LabExerciseManager />
       <EarningsSection />
       <MentorProfileSection />
       <PackageSubmitSection />
@@ -582,6 +586,313 @@ function LessonVideoManager() {
               ))}
             </div>
           ))}
+        </div>
+      </div>
+    </Reveal>
+  );
+}
+
+interface LabSubmission {
+  id: string;
+  userId: string;
+  textAnswer: string;
+  hasFile: boolean;
+  fileOriginalName: string;
+  status: 'pending' | 'reviewed';
+  instructorFeedback?: string;
+  skillLevel?: number | null;
+  submittedAt: string;
+}
+
+interface LabExercise {
+  id: string;
+  courseId: string;
+  title: string;
+  scenario: string;
+  skillIds: string[];
+  submissions: LabSubmission[];
+}
+
+async function downloadLabFile(submissionId: string, fileName: string) {
+  const token = getAuthToken();
+  const res = await fetch(`/api/lab-submissions/${submissionId}/file`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) return;
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName || 'file';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Phase 20: Plusma Lab -- scenario exercises for courses this instructor
+// owns, plus the real review queue (feedback + skill level 1-10). A skill
+// level is only ever set here, by a human; nothing on this page computes
+// one automatically.
+function LabExerciseManager() {
+  const { user } = useAcademy();
+  const [myCourses, setMyCourses] = useState<Course[]>([]);
+  const [courseSkills, setCourseSkills] = useState<Record<string, string[]>>({});
+  const [skillNames, setSkillNames] = useState<Record<string, string>>({});
+  const [exercisesByCourse, setExercisesByCourse] = useState<Record<string, LabExercise[]>>({});
+  const [loading, setLoading] = useState(true);
+  const [newTitle, setNewTitle] = useState<Record<string, string>>({});
+  const [newScenario, setNewScenario] = useState<Record<string, string>>({});
+  const [newSkillIds, setNewSkillIds] = useState<Record<string, string[]>>({});
+  const [reviewDrafts, setReviewDrafts] = useState<Record<string, { feedback: string; level: string }>>({});
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const [coursesRes, graphRes] = await Promise.all([
+        apiFetch<{ courses: Course[] }>('/api/instructor/courses'),
+        apiFetch<{ skills: { id: string; name: string }[]; courseSkills: Record<string, string[]> }>('/api/skill-graph'),
+      ]);
+      const mine = coursesRes.courses.filter((c) => user?.role === 'admin' || c.ownerId === user?.id);
+      setMyCourses(mine);
+      setCourseSkills(graphRes.courseSkills || {});
+      setSkillNames(Object.fromEntries((graphRes.skills || []).map((s) => [s.id, s.name])));
+
+      const entries = await Promise.all(
+        mine.map(async (c) => {
+          const res = await apiFetch<{ exercises: LabExercise[] }>(`/api/instructor/courses/${c.id}/lab-exercises`);
+          return [c.id, res.exercises] as const;
+        })
+      );
+      setExercisesByCourse(Object.fromEntries(entries));
+    } catch {
+      // ignore -- section simply stays empty
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleCreate = async (courseId: string) => {
+    const title = (newTitle[courseId] || '').trim();
+    const scenario = (newScenario[courseId] || '').trim();
+    if (!title || !scenario) return;
+    setBusy(`create:${courseId}`);
+    setMsg('');
+    try {
+      await apiFetch(`/api/instructor/courses/${courseId}/lab-exercises`, {
+        method: 'POST',
+        body: JSON.stringify({ title, scenario, skillIds: newSkillIds[courseId] || [] }),
+      });
+      setNewTitle((prev) => ({ ...prev, [courseId]: '' }));
+      setNewScenario((prev) => ({ ...prev, [courseId]: '' }));
+      setNewSkillIds((prev) => ({ ...prev, [courseId]: [] }));
+      await load();
+    } catch (err) {
+      setMsg((err as Error).message || 'ثبت تمرین ناموفق بود.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleDeleteExercise = async (courseId: string, exerciseId: string) => {
+    setBusy(`delete:${exerciseId}`);
+    setMsg('');
+    try {
+      await apiFetch(`/api/instructor/courses/${courseId}/lab-exercises/${exerciseId}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setMsg((err as Error).message || 'حذف تمرین ناموفق بود.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleReview = async (submissionId: string) => {
+    const draft = reviewDrafts[submissionId];
+    const level = Number(draft?.level);
+    if (!draft?.feedback?.trim() || !Number.isFinite(level) || level < 1 || level > 10) return;
+    setBusy(`review:${submissionId}`);
+    setMsg('');
+    try {
+      await apiFetch(`/api/instructor/lab-submissions/${submissionId}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({ feedback: draft.feedback.trim(), skillLevel: level }),
+      });
+      await load();
+    } catch (err) {
+      setMsg((err as Error).message || 'ثبت بازخورد ناموفق بود.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  if (loading || myCourses.length === 0) return null;
+
+  return (
+    <Reveal>
+      <div className="p-6 sm:p-8 rounded-3xl bg-[var(--card)] border border-[var(--border)] space-y-5">
+        <div className="flex items-center gap-2">
+          <FlaskConical className="w-5 h-5 text-[var(--primary)]" />
+          <h2 className="font-extrabold text-lg">آزمایشگاه پلاسما — تمرین سناریومحور</h2>
+        </div>
+        <p className="text-xs text-[var(--muted)] leading-relaxed">
+          برای هر دوره یک سناریوی واقعی بسازید. دانشجو پاسخ می‌دهد و شما به‌عنوان مدرس بازخورد واقعی و سطح مهارت
+          (۱ تا ۱۰) ثبت می‌کنید — این سطح مستقیماً وارد نمودار مهارت واقعی دانشجو می‌شود، پس فقط پس از بررسی واقعی
+          پاسخ ثبت کنید.
+        </p>
+        {msg && <div className="text-xs font-bold text-[var(--error)]">{msg}</div>}
+
+        <div className="space-y-5">
+          {myCourses.map((course) => {
+            const skillOptions = (courseSkills[course.id] || []).map((sid) => ({ id: sid, name: skillNames[sid] || sid }));
+            const exercises = exercisesByCourse[course.id] || [];
+            return (
+              <div key={course.id} className="p-4 rounded-2xl bg-[var(--bg)] border border-[var(--border)] space-y-4">
+                <div className="text-sm font-extrabold">{course.title}</div>
+
+                {exercises.map((ex) => (
+                  <div key={ex.id} className="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-bold">{ex.title}</div>
+                      <button
+                        type="button"
+                        disabled={busy === `delete:${ex.id}`}
+                        onClick={() => handleDeleteExercise(course.id, ex.id)}
+                        className="text-[11px] font-bold text-[var(--error)]"
+                      >
+                        حذف
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[var(--muted)] whitespace-pre-wrap">{ex.scenario}</p>
+
+                    {ex.submissions.length === 0 && (
+                      <div className="text-[11px] text-[var(--muted)]">هنوز پاسخی ثبت نشده است.</div>
+                    )}
+                    {ex.submissions.map((sub) => (
+                      <div key={sub.id} className="p-2.5 rounded-lg bg-[var(--bg)] space-y-1.5 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold">
+                            {sub.status === 'reviewed' ? 'بررسی شده' : 'در انتظار بررسی'} •{' '}
+                            {new Date(sub.submittedAt).toLocaleDateString('fa-IR')}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap">{sub.textAnswer}</p>
+                        {sub.hasFile && (
+                          <button
+                            type="button"
+                            onClick={() => downloadLabFile(sub.id, sub.fileOriginalName)}
+                            className="inline-flex items-center gap-1 text-[var(--primary)] font-bold"
+                          >
+                            <Paperclip className="w-3 h-3" />
+                            <span>{sub.fileOriginalName || 'دانلود فایل پیوست'}</span>
+                            <Download className="w-3 h-3" />
+                          </button>
+                        )}
+                        {sub.status === 'reviewed' ? (
+                          <div className="pt-1 border-t border-[var(--border)]">
+                            <div className="font-bold">بازخورد شما: {sub.instructorFeedback}</div>
+                            <div className="font-bold">سطح ثبت‌شده: {sub.skillLevel} از ۱۰</div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <input
+                              type="text"
+                              placeholder="بازخورد واقعی برای دانشجو"
+                              value={reviewDrafts[sub.id]?.feedback || ''}
+                              onChange={(e) =>
+                                setReviewDrafts((prev) => ({
+                                  ...prev,
+                                  [sub.id]: { feedback: e.target.value, level: prev[sub.id]?.level || '' },
+                                }))
+                              }
+                              className="flex-1 min-w-[140px] px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]"
+                            />
+                            <input
+                              type="number"
+                              min={1}
+                              max={10}
+                              step={0.5}
+                              placeholder="سطح (۱-۱۰)"
+                              value={reviewDrafts[sub.id]?.level || ''}
+                              onChange={(e) =>
+                                setReviewDrafts((prev) => ({
+                                  ...prev,
+                                  [sub.id]: { feedback: prev[sub.id]?.feedback || '', level: e.target.value },
+                                }))
+                              }
+                              className="w-20 px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy === `review:${sub.id}`}
+                              onClick={() => handleReview(sub.id)}
+                              className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-white font-bold"
+                            >
+                              ثبت بازخورد
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+
+                <div className="p-3 rounded-xl border border-dashed border-[var(--border)] space-y-2">
+                  <div className="text-[11px] font-bold text-[var(--primary)]">افزودن تمرین جدید</div>
+                  <input
+                    type="text"
+                    placeholder="عنوان تمرین"
+                    value={newTitle[course.id] || ''}
+                    onChange={(e) => setNewTitle((prev) => ({ ...prev, [course.id]: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs"
+                  />
+                  <textarea
+                    placeholder="متن سناریوی واقعی"
+                    rows={2}
+                    value={newScenario[course.id] || ''}
+                    onChange={(e) => setNewScenario((prev) => ({ ...prev, [course.id]: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs resize-y"
+                  />
+                  {skillOptions.length > 0 && (
+                    <div className="flex flex-wrap gap-2 text-[11px]">
+                      {skillOptions.map((s) => {
+                        const checked = (newSkillIds[course.id] || []).includes(s.id);
+                        return (
+                          <label key={s.id} className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--bg)] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setNewSkillIds((prev) => {
+                                  const current = prev[course.id] || [];
+                                  return {
+                                    ...prev,
+                                    [course.id]: e.target.checked ? [...current, s.id] : current.filter((id) => id !== s.id),
+                                  };
+                                })
+                              }
+                            />
+                            <span>{s.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy === `create:${course.id}`}
+                    onClick={() => handleCreate(course.id)}
+                    className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-bold"
+                  >
+                    ثبت تمرین
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </Reveal>

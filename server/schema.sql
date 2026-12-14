@@ -367,3 +367,36 @@ CREATE TABLE IF NOT EXISTS instructor_earnings (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_instructor_earnings_instructor ON instructor_earnings(instructor_id);
+
+-- Phase 20: Plusma Lab. Real scenario exercises created by a course's own
+-- instructor, and real student submissions for them. skill_level on a
+-- submission is only ever set by a human instructor review -- never
+-- auto-computed -- which is what lets it feed the Skill Graph as evidence.
+CREATE TABLE IF NOT EXISTS lab_exercises (
+  id TEXT PRIMARY KEY,
+  course_id TEXT NOT NULL REFERENCES courses(id),
+  title TEXT NOT NULL,
+  scenario TEXT NOT NULL,
+  skill_ids TEXT[] NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_lab_exercises_course ON lab_exercises(course_id);
+
+CREATE TABLE IF NOT EXISTS lab_submissions (
+  id TEXT PRIMARY KEY,
+  exercise_id TEXT NOT NULL REFERENCES lab_exercises(id),
+  course_id TEXT NOT NULL REFERENCES courses(id),
+  user_id TEXT NOT NULL REFERENCES users(id),
+  text_answer TEXT NOT NULL,
+  file_id TEXT,
+  file_original_name TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  instructor_feedback TEXT,
+  skill_level NUMERIC,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reviewed_at TIMESTAMPTZ,
+  reviewed_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_lab_submissions_exercise ON lab_submissions(exercise_id);
+CREATE INDEX IF NOT EXISTS idx_lab_submissions_user ON lab_submissions(user_id);
