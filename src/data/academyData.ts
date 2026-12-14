@@ -39,6 +39,15 @@ export interface Course {
   badge?: string;
   status?: 'published' | 'pending';
   salesCount?: number;
+  // Phase 22: Content Approval Workflow -- tracked independently of
+  // `status` above, which stays exactly what every existing page already
+  // reads for public visibility (pending = not public, published =
+  // public). 'draft' = not yet submitted; 'submitted' = awaiting admin
+  // review; 'approved'/'rejected' = the admin's real decision.
+  reviewStatus?: 'draft' | 'submitted' | 'approved' | 'rejected';
+  submittedAt?: string;
+  rejectionReason?: string;
+  reviewHistory?: { decision: 'approve' | 'reject'; reason: string; reviewedBy: string; reviewedAt: string }[];
 }
 
 export interface DepartmentInfo {

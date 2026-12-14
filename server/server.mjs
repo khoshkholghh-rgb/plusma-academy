@@ -817,17 +817,106 @@ app.post('/api/courses', requireRole('instructor', 'admin'), (req, res) => {
     return res.status(400).json({ error: 'عنوان و توضیح دوره الزامی است.' });
   }
   const isAdmin = req.user.role === 'admin';
+  const published = isAdmin && payload.status === 'published';
   const course = {
     ...payload,
     id: payload.id || `course-${Date.now()}`,
     ownerId: req.user.id,
     instructorName: payload.instructorName || req.user.name,
-    status: isAdmin && payload.status === 'published' ? 'published' : 'pending',
+    status: published ? 'published' : 'pending',
+    // Phase 22: Content Approval Workflow. This tracks the review of the
+    // course independently of `status` above (which every existing page
+    // already reads for public visibility and must keep meaning exactly
+    // what it always has: 'pending' = not public, 'published' = public).
+    // An admin creating a course directly is both the author and the
+    // approver, so it starts already approved; an instructor's course
+    // starts as a private draft until they explicitly submit it.
+    reviewStatus: published ? 'approved' : 'draft',
+    reviewHistory: [],
     salesCount: 0,
   };
   db.courses.unshift(course);
   saveDb();
   res.status(201).json({ course });
+});
+
+// Phase 22: instructor explicitly asks for their new course to be
+// reviewed. Deliberately scoped to a brand-new course only (status still
+// 'pending', never submitted before or previously rejected) -- re-review
+// of an already-published course's later edits is course
+// versioning/update-policy territory, a separate, not-yet-built area.
+app.post('/api/instructor/courses/:id/submit-for-review', requireRole('instructor', 'admin'), (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!courseOwnedBy(course, req.user)) {
+    return res.status(403).json({ error: 'شما مجوز ارسال این دوره برای بررسی را ندارید.' });
+  }
+  if (course.status === 'published') {
+    return res.status(409).json({ error: 'این دوره قبلا منتشر شده است.' });
+  }
+  if (course.reviewStatus === 'submitted') {
+    return res.status(409).json({ error: 'این دوره قبلا برای بررسی ارسال شده و در انتظار نتیجه است.' });
+  }
+  course.reviewStatus = 'submitted';
+  course.submittedAt = new Date().toISOString();
+  course.rejectionReason = '';
+  saveDb();
+  res.json({ course });
+});
+
+// Phase 22: the one real admin decision point -- approve publishes the
+// course through the exact same `status` field every other page already
+// reads; reject leaves status alone (so the course stays non-public,
+// consistent with how `status !== 'pending'` is read everywhere else) and
+// records a real reason the instructor can act on and resubmit against.
+app.patch('/api/admin/courses/:id/review', requireRole('admin'), (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  const { decision, reason } = req.body || {};
+  if (!['approve', 'reject'].includes(decision)) {
+    return res.status(400).json({ error: 'تصمیم نامعتبر است.' });
+  }
+  if (decision === 'reject' && !String(reason || '').trim()) {
+    return res.status(400).json({ error: 'برای رد درخواست، ذکر دلیل الزامی است.' });
+  }
+  const entry = {
+    decision,
+    reason: decision === 'reject' ? String(reason).trim().slice(0, 1000) : '',
+    reviewedBy: req.user.id,
+    reviewedAt: new Date().toISOString(),
+  };
+  course.reviewHistory = course.reviewHistory || [];
+  course.reviewHistory.push(entry);
+
+  if (decision === 'approve') {
+    course.status = 'published';
+    course.reviewStatus = 'approved';
+    course.rejectionReason = '';
+    notifyUser(course.ownerId, {
+      type: 'course-approved',
+      title: `دوره «${course.title}» تایید و منتشر شد`,
+      body: 'دوره شما پس از بررسی تیم آکادمی تایید شد و اکنون در کاتالوگ عمومی قابل مشاهده است.',
+      link: '/instructor-portal',
+    });
+  } else {
+    course.reviewStatus = 'rejected';
+    course.rejectionReason = entry.reason;
+    notifyUser(course.ownerId, {
+      type: 'course-rejected',
+      title: `دوره «${course.title}» نیاز به اصلاح دارد`,
+      body: entry.reason,
+      link: '/instructor-portal',
+    });
+  }
+  saveDb();
+  res.json({ course });
+});
+
+app.get('/api/admin/courses/pending-review', requireRole('admin'), (_req, res) => {
+  const pending = db.courses
+    .filter((c) => c.reviewStatus === 'submitted')
+    .sort((a, b) => new Date(a.submittedAt || 0) - new Date(b.submittedAt || 0));
+  res.json({ courses: pending });
 });
 
 // Instructor own courses

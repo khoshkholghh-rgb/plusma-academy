@@ -82,6 +82,7 @@ function AdminPanelContent() {
     addCourse,
     updateCourseStatus,
     deleteCourse,
+    reviewCourse,
     podcasts,
     addPodcast,
     deletePodcast,
@@ -349,7 +350,7 @@ function AdminPanelContent() {
     notify('فایل پشتیبان JSON دانلود شد.');
   };
 
-  const pendingCount = courses.filter((c) => c.status === 'pending').length;
+  const pendingCount = courses.filter((c) => c.reviewStatus === 'submitted').length;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -445,9 +446,9 @@ function AdminPanelContent() {
 
           {pendingCount > 0 && (
             <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--primary)]/40 space-y-4">
-              <h2 className="font-extrabold text-base">دوره های ارسالی اساتید در انتظار تایید</h2>
+              <h2 className="font-extrabold text-base">دوره های ارسالی اساتید در انتظار بررسی</h2>
               {courses
-                .filter((c) => c.status === 'pending')
+                .filter((c) => c.reviewStatus === 'submitted')
                 .map((c) => (
                   <div key={c.id} className="p-4 rounded-xl bg-[var(--bg)] flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -459,8 +460,8 @@ function AdminPanelContent() {
                     <div className="flex gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          updateCourseStatus(c.id, 'published');
+                        onClick={async () => {
+                          await reviewCourse(c.id, 'approve');
                           notify(`دوره «${c.title}» تایید و منتشر شد.`);
                         }}
                         className="px-4 py-2 rounded-xl bg-[var(--success)] text-white text-xs font-bold"
@@ -469,10 +470,15 @@ function AdminPanelContent() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => deleteCourse(c.id)}
+                        onClick={async () => {
+                          const reason = window.prompt(`دلیل رد دوره «${c.title}» برای استاد چیست؟`);
+                          if (!reason || !reason.trim()) return;
+                          await reviewCourse(c.id, 'reject', reason.trim());
+                          notify(`دوره «${c.title}» رد شد و دلیل آن برای استاد ارسال شد.`);
+                        }}
                         className="px-3 py-2 rounded-xl border border-[var(--error)]/40 text-[var(--error)] text-xs font-bold"
                       >
-                        رد و حذف
+                        رد (نیاز به اصلاح)
                       </button>
                     </div>
                   </div>
@@ -736,21 +742,64 @@ function AdminPanelContent() {
                   <div className="flex items-center gap-2 text-[11px]">
                     <span className="font-bold text-[var(--primary)]">{c.deptLabel}</span>
                     <span>• {c.deliveryType}</span>
-                    <span className={c.status === 'pending' ? 'text-[var(--warning)] font-bold' : 'text-[var(--success)] font-bold'}>
-                      • {c.status === 'pending' ? 'در انتظار تایید' : 'منتشرشده'}
+                    <span
+                      className={
+                        c.status === 'published'
+                          ? 'text-[var(--success)] font-bold'
+                          : c.reviewStatus === 'submitted'
+                            ? 'text-[var(--warning)] font-bold'
+                            : c.reviewStatus === 'rejected'
+                              ? 'text-[var(--error)] font-bold'
+                              : 'text-[var(--muted)] font-bold'
+                      }
+                    >
+                      •{' '}
+                      {c.status === 'published'
+                        ? 'منتشرشده'
+                        : c.reviewStatus === 'submitted'
+                          ? 'در انتظار بررسی'
+                          : c.reviewStatus === 'rejected'
+                            ? 'رد شده'
+                            : 'پیش‌نویس'}
                     </span>
                   </div>
                   <div className="font-bold text-sm mt-0.5">{c.title}</div>
                   <div className="text-xs text-[var(--muted)]">{c.price}</div>
+                  {c.reviewStatus === 'rejected' && c.rejectionReason && (
+                    <div className="text-[11px] text-[var(--error)] mt-1">دلیل رد: {c.rejectionReason}</div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {c.status === 'pending' && (
+                  {c.reviewStatus === 'submitted' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => reviewCourse(c.id, 'approve')}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--success)] text-white text-xs font-bold"
+                      >
+                        تایید
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const reason = window.prompt(`دلیل رد دوره «${c.title}» برای استاد چیست؟`);
+                          if (!reason || !reason.trim()) return;
+                          reviewCourse(c.id, 'reject', reason.trim());
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-[var(--error)]/40 text-[var(--error)] text-xs font-bold"
+                      >
+                        رد
+                      </button>
+                    </>
+                  )}
+                  {c.status === 'pending' && c.reviewStatus !== 'submitted' && (
                     <button
                       type="button"
                       onClick={() => updateCourseStatus(c.id, 'published')}
                       className="px-3 py-1.5 rounded-lg bg-[var(--success)] text-white text-xs font-bold"
+                      title="انتشار مستقیم بدون گردش بررسی (برای دوره‌های ساخته‌شده توسط خود مدیر)"
                     >
-                      تایید
+                      انتشار مستقیم
                     </button>
                   )}
                   <button

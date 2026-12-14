@@ -113,7 +113,7 @@ export function InstructorPortalPage() {
 }
 
 function InstructorPortalContent() {
-  const { courses, addCourse, uploadMediaFile, user } = useAcademy();
+  const { courses, addCourse, submitCourseForReview, uploadMediaFile, user } = useAcademy();
 
   const [instructorName, setInstructorName] = useState(user?.name || '');
   const [title, setTitle] = useState('');
@@ -126,6 +126,19 @@ function InstructorPortalContent() {
   const [previewVideoUrl, setPreviewVideoUrl] = useState('');
   const [coverPreview, setCoverPreview] = useState('/img/dept-engineering.jpg');
   const [submittedMsg, setSubmittedMsg] = useState('');
+  // Phase 22: the shared `courses` from context comes from /api/bootstrap,
+  // which (correctly, for the public catalog) only ever returns published
+  // courses -- a draft/submitted/rejected course never appears there, even
+  // for its own owner. Review status needs the real, ownership-aware
+  // /api/instructor/courses endpoint instead (the same one
+  // LessonVideoManager/LabExerciseManager already use).
+  const [myOwnCourses, setMyOwnCourses] = useState<Course[]>([]);
+  useEffect(() => {
+    if (!user) return;
+    apiFetch<{ courses: Course[] }>('/api/instructor/courses')
+      .then((res) => setMyOwnCourses(res.courses.filter((c) => c.ownerId === user.id)))
+      .catch(() => {});
+  }, [user, submittedMsg]);
 
   const deptLabelMap: Record<Exclude<DepartmentId, 'all'>, string> = {
     engineering: 'فنی و مهندسی',
@@ -189,13 +202,22 @@ function InstructorPortalContent() {
     };
 
     await addCourse(newCourse);
+    // Phase 22: a brand-new course goes straight into the real review
+    // queue, same single-step flow instructors already had -- the
+    // draft/resubmit path only matters after an admin rejection.
+    await submitCourseForReview(newCourse.id);
     setSubmittedMsg(`دوره «${newCourse.title}» با موفقیت ثبت شد و برای تایید نهایی به پنل مدیریت ارسال گردید.`);
     setTitle('');
     setDesc('');
     setPreviewVideoUrl('');
   };
 
-  const pendingCourses = courses.filter((c) => c.status === 'pending');
+  // Scoped to this instructor's own courses only -- the instructor-courses
+  // endpoint has no way to show another instructor's unpublished review
+  // status anyway (by design -- see hasLmsAccess-style ownership checks),
+  // so this panel is "my submissions", not a cross-instructor board.
+  const pendingCourses = myOwnCourses.filter((c) => c.reviewStatus === 'submitted');
+  const myRejectedCourses = myOwnCourses.filter((c) => c.reviewStatus === 'rejected');
   const totalSales = courses.reduce((sum, c) => sum + (c.salesCount || 0), 0);
 
   return (
@@ -386,10 +408,36 @@ function InstructorPortalContent() {
 
         {/* Instructor Submissions & Status */}
         <div className="lg:col-span-5 space-y-5">
+          {myRejectedCourses.length > 0 && (
+            <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--error)]/40 space-y-4">
+              <div className="flex items-center gap-2 font-extrabold text-base text-[var(--error)]">
+                <GraduationCap className="w-5 h-5" />
+                <span>دوره های نیازمند اصلاح ({myRejectedCourses.length})</span>
+              </div>
+              <div className="space-y-3">
+                {myRejectedCourses.map((c) => (
+                  <div key={c.id} className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--error)]/30 space-y-2">
+                    <div className="font-bold text-sm">{c.title}</div>
+                    {c.rejectionReason && (
+                      <div className="text-xs text-[var(--error)]">دلیل رد: {c.rejectionReason}</div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => submitCourseForReview(c.id)}
+                      className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-bold"
+                    >
+                      ارسال مجدد برای بررسی
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
             <div className="flex items-center gap-2 font-extrabold text-base">
               <GraduationCap className="w-5 h-5 text-[var(--primary)]" />
-              <span>دوره های در انتظار تایید مدیریت ({pendingCourses.length})</span>
+              <span>دوره های من در انتظار بررسی ({pendingCourses.length})</span>
             </div>
             {pendingCourses.length === 0 ? (
               <p className="text-xs text-[var(--muted)] leading-relaxed">
@@ -406,9 +454,7 @@ function InstructorPortalContent() {
                       </span>
                     </div>
                     <div className="font-bold text-sm">{c.title}</div>
-                    <div className="text-xs text-[var(--muted)]">
-                      استاد: {c.instructorName || 'نامشخص'} • {c.price}
-                    </div>
+                    <div className="text-xs text-[var(--muted)]">{c.price}</div>
                   </div>
                 ))}
               </div>

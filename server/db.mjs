@@ -77,6 +77,16 @@ export function createDatabaseAdapter(dataDir) {
     // Phase 21: Notifications Engine -- backfill.
     parsed.notifications = parsed.notifications || [];
 
+    // Phase 22: Content Approval Workflow -- backfill for courses created
+    // before this field existed. A course already published was approved
+    // by definition (there was no other way to publish it); anything else
+    // starts as an untouched draft, never as a fake 'submitted' entry.
+    parsed.courses = (parsed.courses || []).map((c) =>
+      c.reviewStatus
+        ? c
+        : { ...c, reviewStatus: c.status === 'published' ? 'approved' : 'draft', reviewHistory: c.reviewHistory || [] }
+    );
+
     // Phase 9: the talent pool used to be a hardcoded list of 3 fake
     // candidates shown to real employers. It is now always computed live
     // from real opted-in users with real evidence (see
