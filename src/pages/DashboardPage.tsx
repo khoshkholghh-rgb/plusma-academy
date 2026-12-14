@@ -175,6 +175,9 @@ export function DashboardPage() {
           <Link to="/career/resume" className="px-4 py-2.5 rounded-xl border border-[var(--gold)]/60 text-[var(--gold)] text-xs font-bold">
             ویرایش رزومه
           </Link>
+          <Link to="/profile" className="px-4 py-2.5 rounded-xl border border-white/30 text-white text-xs font-bold">
+            پروفایل حرفه ای من
+          </Link>
         </div>
       </div>
 

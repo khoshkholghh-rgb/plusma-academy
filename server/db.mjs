@@ -26,6 +26,14 @@ export function createDatabaseAdapter(dataDir) {
     parsed.generalRequests = parsed.generalRequests || [];
     parsed.completedLessons = parsed.completedLessons || {};
     parsed.quizResults = parsed.quizResults || {};
+    // Phase 1 Skill Graph collections: backfill for any db.json created before this phase.
+    parsed.skills = parsed.skills || seed.skills;
+    parsed.competencies = parsed.competencies || seed.competencies;
+    parsed.careerRoles = parsed.careerRoles || seed.careerRoles;
+    parsed.courseSkills = parsed.courseSkills || seed.courseSkills;
+    parsed.professionalProfiles = parsed.professionalProfiles || {};
+    parsed.assessments = parsed.assessments || [];
+    parsed.assessmentResults = parsed.assessmentResults || [];
     parsed.talentPool = parsed.talentPool || [
       {
         code: 'TAL-101',

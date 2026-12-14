@@ -117,3 +117,85 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_applications_job ON job_applications(job_id);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+
+-- ============================================================
+-- Phase 1 Foundation (Plusma Skill Graph + Professional Profile)
+-- Additive only: no existing table/column is modified or removed.
+-- Chain: Job(career_roles) -> Competency -> Skill -> Course
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS skills (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS competencies (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  dept TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  skill_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS career_roles (
+  id TEXT PRIMARY KEY,
+  slug TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL,
+  dept TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  competency_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  related_job_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Maps an existing course to the skills it builds. Kept separate from
+-- the `courses` table so the current Course payload/shape never changes.
+CREATE TABLE IF NOT EXISTS course_skills (
+  course_id TEXT NOT NULL,
+  skill_id TEXT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
+  PRIMARY KEY (course_id, skill_id)
+);
+
+-- One professional profile per user. username is the public /p/:username slug.
+CREATE TABLE IF NOT EXISTS professional_profiles (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  username TEXT UNIQUE NOT NULL,
+  headline TEXT NOT NULL DEFAULT '',
+  bio TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL DEFAULT '',
+  employment_status TEXT NOT NULL DEFAULT '',
+  avatar_url TEXT NOT NULL DEFAULT '',
+  links JSONB NOT NULL DEFAULT '{}'::jsonb,
+  visibility JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Assessment model (schema-ready for Phase 2+; not exposed in production
+-- navigation yet per the "no feature without a real backend shown as
+-- active" rule -- the table exists so the contract is stable now).
+CREATE TABLE IF NOT EXISTS assessments (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  type TEXT NOT NULL,
+  dept TEXT NOT NULL,
+  duration_min INT NOT NULL DEFAULT 15,
+  skill_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  questions JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS assessment_results (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  assessment_id TEXT NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
+  score INT NOT NULL,
+  answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  taken_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_skills_course ON course_skills(course_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_results_user ON assessment_results(user_id);

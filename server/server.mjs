@@ -52,6 +52,126 @@ function saveDb() {
   dbAdapter.saveJson(db);
 }
 
+// ==================== Phase 1: Plusma Skill Graph helpers ====================
+function slugifyUsername(input) {
+  const base = String(input || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9؀-ۿ]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return base || 'user';
+}
+
+function uniqueUsername(candidate, excludeUserId) {
+  let username = slugifyUsername(candidate);
+  let suffix = 1;
+  const taken = (name) =>
+    Object.entries(db.professionalProfiles || {}).some(
+      ([uid, p]) => uid !== excludeUserId && p.username === name
+    );
+  while (taken(username)) {
+    suffix += 1;
+    username = `${slugifyUsername(candidate)}-${suffix}`;
+  }
+  return username;
+}
+
+const DEFAULT_PROFILE_VISIBILITY = {
+  phone: 'private',
+  email: 'private',
+  resume: 'private',
+  portfolio: 'public',
+  employmentStatus: 'public',
+  salaryExpectation: 'private',
+};
+
+function getOrCreateProfile(user) {
+  if (!db.professionalProfiles) db.professionalProfiles = {};
+  let profile = db.professionalProfiles[user.id];
+  if (!profile) {
+    profile = {
+      username: uniqueUsername(user.name || user.email.split('@')[0], user.id),
+      headline: '',
+      bio: '',
+      location: '',
+      employmentStatus: '',
+      avatarUrl: '',
+      links: {},
+      visibility: { ...DEFAULT_PROFILE_VISIBILITY },
+      createdAt: new Date().toISOString(),
+    };
+    db.professionalProfiles[user.id] = profile;
+    saveDb();
+  }
+  return profile;
+}
+
+// Evidence-based skill levels derived from real course completion + quiz
+// scores already stored in db.progress / db.quizResults -- never fabricated.
+function getDerivedSkills(userId) {
+  const courseSkills = db.courseSkills || {};
+  const quizResults = db.quizResults?.[userId] || {};
+  const progress = db.progress?.[userId] || {};
+  const skillLevels = new Map(); // skillId -> { total, count }
+
+  Object.entries(progress).forEach(([courseId, pct]) => {
+    if (Number(pct) < 100) return;
+    const skillIds = courseSkills[courseId] || [];
+    const quiz = quizResults[courseId];
+    const level = quiz ? Math.round((quiz.score / 10) * 10) / 10 : 6;
+    skillIds.forEach((skillId) => {
+      const entry = skillLevels.get(skillId) || { total: 0, count: 0 };
+      entry.total += level;
+      entry.count += 1;
+      skillLevels.set(skillId, entry);
+    });
+  });
+
+  const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
+  return Array.from(skillLevels.entries())
+    .filter(([skillId]) => skillsById[skillId])
+    .map(([skillId, { total, count }]) => ({
+      skillId,
+      name: skillsById[skillId].name,
+      category: skillsById[skillId].category,
+      level: Math.round((total / count) * 10) / 10,
+      evidence: 'course',
+    }));
+}
+
+function buildPublicProfile(user, profile, viewerRole) {
+  const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(profile.visibility || {}) };
+  const canSeeEmployerFields = viewerRole === 'employer' || viewerRole === 'admin';
+  const fieldAllowed = (setting) => setting === 'public' || (setting === 'employers' && canSeeEmployerFields);
+
+  const enrolledIds = db.enrollments?.[user.id] || [];
+  const completedCourses = enrolledIds
+    .filter((courseId) => (db.progress?.[user.id]?.[courseId] || 0) >= 100)
+    .map((courseId) => db.courses.find((c) => c.id === courseId))
+    .filter(Boolean)
+    .map((c) => ({ id: c.id, title: c.title, deptLabel: c.deptLabel, cert: c.cert }));
+
+  const userCertificates = (db.certificates || []).filter(
+    (cert) => (cert.userId ? cert.userId === user.id : cert.studentName === user.name)
+  );
+
+  return {
+    username: profile.username,
+    name: user.name,
+    headline: profile.headline,
+    bio: profile.bio,
+    location: profile.location,
+    avatarUrl: profile.avatarUrl,
+    links: profile.links || {},
+    employmentStatus: fieldAllowed(vis.employmentStatus) ? profile.employmentStatus : null,
+    phone: fieldAllowed(vis.phone) ? user.phone || '' : null,
+    email: fieldAllowed(vis.email) ? user.email : null,
+    skills: getDerivedSkills(user.id),
+    completedCourses,
+    certificates: userCertificates.map((c) => ({ code: c.code, courseTitle: c.courseTitle, issueDate: c.issueDate, status: c.status })),
+  };
+}
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
   filename: (_req, file, cb) => {
@@ -569,7 +689,9 @@ app.post('/api/lms/courses/:id/submit-quiz', (req, res) => {
     const code = `PA-1405-${Math.floor(2000 + Math.random() * 7999)}`;
     issuedCert = {
       code,
+      userId: user?.id || null,
       studentName: String(studentName || user?.name || 'فراگیر پلاسما آکادمی').trim(),
+      courseId: course.id,
       courseTitle: course.title,
       hours: course.duration,
       issueDate: new Date().toLocaleDateString('fa-IR'),
@@ -607,6 +729,70 @@ app.patch('/api/employers/applications/:id/stage', requireRole('employer', 'admi
 
 app.get('/api/employers/talent-pool', requireRole('employer', 'admin'), (_req, res) => {
   res.json({ candidates: db.talentPool || [] });
+});
+
+// ==================== Phase 1: Skill Graph & Professional Profile ====================
+
+// Public: the full skill graph (skills, competencies, career roles, course->skill map).
+app.get('/api/skill-graph', (_req, res) => {
+  res.json({
+    skills: db.skills || [],
+    competencies: db.competencies || [],
+    careerRoles: db.careerRoles || [],
+    courseSkills: db.courseSkills || {},
+  });
+});
+
+// Authenticated: my own full profile (private fields included), auto-provisioned on first call.
+app.get('/api/profile/me', requireAuth, (req, res) => {
+  const profile = getOrCreateProfile(req.user);
+  res.json({
+    profile,
+    derivedSkills: getDerivedSkills(req.user.id),
+  });
+});
+
+app.put('/api/profile/me', requireAuth, (req, res) => {
+  const profile = getOrCreateProfile(req.user);
+  const { username, headline, bio, location, employmentStatus, avatarUrl, links, visibility } = req.body || {};
+
+  if (username && slugifyUsername(username) !== profile.username) {
+    profile.username = uniqueUsername(username, req.user.id);
+  }
+  if (headline !== undefined) profile.headline = String(headline).slice(0, 160);
+  if (bio !== undefined) profile.bio = String(bio).slice(0, 2000);
+  if (location !== undefined) profile.location = String(location).slice(0, 120);
+  if (employmentStatus !== undefined) profile.employmentStatus = String(employmentStatus).slice(0, 120);
+  if (avatarUrl !== undefined) profile.avatarUrl = String(avatarUrl).slice(0, 500);
+  if (links && typeof links === 'object') profile.links = links;
+  if (visibility && typeof visibility === 'object') {
+    const allowedLevels = new Set(['public', 'employers', 'private']);
+    Object.entries(visibility).forEach(([key, value]) => {
+      if (key in DEFAULT_PROFILE_VISIBILITY && allowedLevels.has(value)) {
+        profile.visibility[key] = value;
+      }
+    });
+  }
+  profile.updatedAt = new Date().toISOString();
+  db.professionalProfiles[req.user.id] = profile;
+  saveDb();
+  res.json({ profile });
+});
+
+// Public: view any profile by its username, respecting that user's visibility settings.
+app.get('/api/profile/:username', (req, res) => {
+  const entry = Object.entries(db.professionalProfiles || {}).find(
+    ([, p]) => p.username === req.params.username
+  );
+  if (!entry) return res.status(404).json({ error: 'پروفایل یافت نشد.' });
+  const [userId, profile] = entry;
+  const owner = db.users.find((u) => u.id === userId);
+  if (!owner) return res.status(404).json({ error: 'پروفایل یافت نشد.' });
+
+  const viewer = extractAuthUser(req);
+  const isOwner = viewer?.id === userId;
+  const publicView = buildPublicProfile(owner, profile, viewer?.role);
+  res.json({ profile: isOwner ? { ...publicView, visibility: profile.visibility, username: profile.username } : publicView, isOwner });
 });
 
 // Student Progress

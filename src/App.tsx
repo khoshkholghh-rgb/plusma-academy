@@ -29,6 +29,12 @@ const LmsPlayerPage = lazy(() => import('./pages/LmsPlayerPage').then((m) => ({ 
 const AboutPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.AboutPage })));
 const PrivacyPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.PrivacyPage })));
 const SupportPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.SupportPage })));
+const ProfessionalProfilePage = lazy(() =>
+  import('./pages/ProfessionalProfilePage').then((m) => ({ default: m.ProfessionalProfilePage }))
+);
+const MyProfileRedirectPage = lazy(() =>
+  import('./pages/MyProfileRedirectPage').then((m) => ({ default: m.MyProfileRedirectPage }))
+);
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -128,6 +134,8 @@ function AcademyShell() {
               <Route path="/instructor-portal" element={<InstructorPortalPage />} />
               <Route path="/corporate" element={<CorporatePage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/profile" element={<MyProfileRedirectPage />} />
+              <Route path="/p/:username" element={<ProfessionalProfilePage />} />
               <Route path="/lms/:id" element={<LmsPlayerPage />} />
               <Route path="/verify" element={<VerifyCertificatePage />} />
               <Route path="/about" element={<AboutPage />} />
