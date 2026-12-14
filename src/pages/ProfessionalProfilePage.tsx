@@ -71,6 +71,7 @@ interface PublicProfile {
   portfolioItems: PortfolioItem[];
   reputation: { helpfulReceived: number; answersGiven: number };
   visibility?: VisibilitySettings;
+  talentPoolOptIn?: boolean;
 }
 
 const VISIBILITY_FIELDS: Array<{ key: keyof VisibilitySettings; label: string }> = [
@@ -90,6 +91,7 @@ export function ProfessionalProfilePage() {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ headline: '', bio: '', location: '', employmentStatus: '' });
   const [visibility, setVisibility] = useState<VisibilitySettings | null>(null);
+  const [talentPoolOptIn, setTalentPoolOptIn] = useState(false);
   const [saving, setSaving] = useState(false);
   const [newItem, setNewItem] = useState({ title: '', description: '', link: '' });
   const [addingItem, setAddingItem] = useState(false);
@@ -111,6 +113,7 @@ export function ProfessionalProfilePage() {
           employmentStatus: res.profile.employmentStatus || '',
         });
         if (res.profile.visibility) setVisibility(res.profile.visibility);
+        setTalentPoolOptIn(!!res.profile.talentPoolOptIn);
         setError('');
       })
       .catch((err) => {
@@ -145,7 +148,7 @@ export function ProfessionalProfilePage() {
     try {
       const res = await apiFetch<{ profile: PublicProfile }>('/api/profile/me', {
         method: 'PUT',
-        body: JSON.stringify({ ...form, visibility }),
+        body: JSON.stringify({ ...form, visibility, talentPoolOptIn }),
       });
       setProfile((prev) => (prev ? { ...prev, ...res.profile } : prev));
       setEditing(false);
@@ -299,6 +302,23 @@ export function ProfessionalProfilePage() {
               </div>
             </div>
           )}
+
+          <div className="flex items-start gap-2.5 pt-2 border-t border-[var(--border)]">
+            <input
+              id="talent-pool-opt-in"
+              type="checkbox"
+              checked={talentPoolOptIn}
+              onChange={(e) => setTalentPoolOptIn(e.target.checked)}
+              className="mt-0.5 accent-[var(--primary)]"
+            />
+            <label htmlFor="talent-pool-opt-in" className="text-xs">
+              <span className="font-bold block">نمایش ناشناس در بانک استعدادهای پلاسما آکادمی</span>
+              <span className="text-[var(--muted)]">
+                فقط در صورت فعال‌سازی و داشتن حداقل یک مهارت دارای شواهد واقعی (از تکمیل دوره یا قبولی در آزمون مهارت)،
+                با یک کد ناشناس به کارفرمایان نمایش داده می‌شوید؛ اطلاعات تماس شما محرمانه باقی می‌ماند.
+              </span>
+            </label>
+          </div>
 
           <button
             type="button"

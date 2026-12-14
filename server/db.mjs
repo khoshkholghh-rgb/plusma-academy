@@ -47,35 +47,12 @@ export function createDatabaseAdapter(dataDir) {
     parsed.courseQuestions = parsed.courseQuestions || [];
     // Phase 6: Corporate Academy -- userId -> [{courseId, assignedBy, assignedAt}].
     parsed.courseAssignments = parsed.courseAssignments || {};
-    parsed.talentPool = parsed.talentPool || [
-      {
-        code: 'TAL-101',
-        headline: 'کارشناس کنترل پروژه و دفتر فنی',
-        city: 'اصفهان',
-        experience: '۴ سال',
-        skills: ['WBS', 'کنترل هزینه', 'Excel پیشرفته', 'متره'],
-        certified: true,
-        availability: 'آماده همکاری تمام وقت',
-      },
-      {
-        code: 'TAL-102',
-        headline: 'حسابدار پیمانکاری و امور مالیاتی',
-        city: 'تهران',
-        experience: '۵ سال',
-        skills: ['سامانه مودیان', 'بیمه ماده ۳۸', 'صورت وضعیت', 'مالیات'],
-        certified: true,
-        availability: 'تمام وقت / ترکیبی',
-      },
-      {
-        code: 'TAL-103',
-        headline: 'مهندس کنترل کیفیت (QC) ساختمان',
-        city: 'اصفهان',
-        experience: '۳ سال',
-        skills: ['کنترل کیفیت بتن', 'برنامه بازرسی ITP', 'مدیریت NCR'],
-        certified: true,
-        availability: 'آماده همکاری پروژه ای و تمام وقت',
-      },
-    ];
+    // Phase 9: the talent pool used to be a hardcoded list of 3 fake
+    // candidates shown to real employers. It is now always computed live
+    // from real opted-in users with real evidence (see
+    // /api/employers/talent-pool in server.mjs) -- drop any leftover fake
+    // data from an older db.json so it can never reappear.
+    delete parsed.talentPool;
     return parsed;
   }
 

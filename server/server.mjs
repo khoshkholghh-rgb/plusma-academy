@@ -98,6 +98,7 @@ function getOrCreateProfile(user) {
       avatarUrl: '',
       links: {},
       visibility: { ...DEFAULT_PROFILE_VISIBILITY },
+      talentPoolOptIn: false,
       createdAt: new Date().toISOString(),
     };
     db.professionalProfiles[user.id] = profile;
@@ -772,8 +773,42 @@ app.patch('/api/employers/applications/:id/stage', requireRole('employer', 'admi
   res.json({ application: db.jobApplications[idx] });
 });
 
+// Real, evidence-based talent pool: a candidate appears only if they
+// personally opted in from their profile AND have at least one real,
+// evidence-based skill (course completion or passed assessment) --
+// never a fabricated/placeholder listing. Identity stays anonymous to
+// the employer (a stable but non-reversible code), matching the existing
+// "اطلاعات تماس محرمانه تا تایید کارجو" promise in the UI.
+function anonymousTalentCode(userId) {
+  let hash = 0;
+  for (let i = 0; i < userId.length; i += 1) {
+    hash = (hash * 31 + userId.charCodeAt(i)) >>> 0;
+  }
+  return `TAL-${(hash % 900) + 100}`;
+}
+
 app.get('/api/employers/talent-pool', requireRole('employer', 'admin'), (_req, res) => {
-  res.json({ candidates: db.talentPool || [] });
+  const candidates = db.users
+    .filter((u) => u.role === 'student')
+    .map((u) => {
+      const profile = db.professionalProfiles?.[u.id];
+      if (!profile?.talentPoolOptIn) return null;
+      const derivedSkills = getDerivedSkills(u.id);
+      if (derivedSkills.length === 0) return null;
+      const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(profile.visibility || {}) };
+      const hasRealCertificate = (db.certificates || []).some((c) => c.userId === u.id);
+      return {
+        code: anonymousTalentCode(u.id),
+        headline: profile.headline || 'کارجوی پلاسما آکادمی',
+        city: profile.location || 'نامشخص',
+        experience: `${derivedSkills.length} مهارت دارای شواهد واقعی`,
+        skills: derivedSkills.map((s) => s.name),
+        certified: hasRealCertificate,
+        availability: vis.employmentStatus !== 'private' ? profile.employmentStatus || 'نامشخص' : 'نامشخص',
+      };
+    })
+    .filter(Boolean);
+  res.json({ candidates });
 });
 
 // ==================== Phase 1: Skill Graph & Professional Profile ====================
@@ -822,7 +857,8 @@ app.get('/api/profile/me', requireAuth, (req, res) => {
 
 app.put('/api/profile/me', requireAuth, (req, res) => {
   const profile = getOrCreateProfile(req.user);
-  const { username, headline, bio, location, employmentStatus, avatarUrl, links, visibility } = req.body || {};
+  const { username, headline, bio, location, employmentStatus, avatarUrl, links, visibility, talentPoolOptIn } =
+    req.body || {};
 
   if (username && slugifyUsername(username) !== profile.username) {
     profile.username = uniqueUsername(username, req.user.id);
@@ -833,6 +869,7 @@ app.put('/api/profile/me', requireAuth, (req, res) => {
   if (employmentStatus !== undefined) profile.employmentStatus = String(employmentStatus).slice(0, 120);
   if (avatarUrl !== undefined) profile.avatarUrl = String(avatarUrl).slice(0, 500);
   if (links && typeof links === 'object') profile.links = links;
+  if (typeof talentPoolOptIn === 'boolean') profile.talentPoolOptIn = talentPoolOptIn;
   if (visibility && typeof visibility === 'object') {
     const allowedLevels = new Set(['public', 'employers', 'private']);
     Object.entries(visibility).forEach(([key, value]) => {
@@ -902,7 +939,12 @@ app.get('/api/profile/:username', (req, res) => {
   const viewer = extractAuthUser(req);
   const isOwner = viewer?.id === userId;
   const publicView = buildPublicProfile(owner, profile, viewer?.role);
-  res.json({ profile: isOwner ? { ...publicView, visibility: profile.visibility, username: profile.username } : publicView, isOwner });
+  res.json({
+    profile: isOwner
+      ? { ...publicView, visibility: profile.visibility, username: profile.username, talentPoolOptIn: !!profile.talentPoolOptIn }
+      : publicView,
+    isOwner,
+  });
 });
 
 // ==================== Phase 2: Career Explorer & Skill Gap Analysis ====================
