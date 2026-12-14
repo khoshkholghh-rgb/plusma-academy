@@ -42,6 +42,8 @@ export function createDatabaseAdapter(dataDir) {
     parsed.assessmentResults = parsed.assessmentResults || [];
     // Phase 5: per-course community Q&A (no fake/seeded questions).
     parsed.courseQuestions = parsed.courseQuestions || [];
+    // Phase 6: Corporate Academy -- userId -> [{courseId, assignedBy, assignedAt}].
+    parsed.courseAssignments = parsed.courseAssignments || {};
     parsed.talentPool = parsed.talentPool || [
       {
         code: 'TAL-101',

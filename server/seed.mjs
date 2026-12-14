@@ -575,5 +575,9 @@ export function createInitialDb() {
 
     // Phase 5: per-course community Q&A -- empty by default, no seeded/fake posts.
     courseQuestions: [],
+
+    // Phase 6: Corporate Academy -- userId -> [{courseId, assignedBy, assignedAt}],
+    // empty by default; populated only when a real employer assigns a real course.
+    courseAssignments: {},
   };
 }

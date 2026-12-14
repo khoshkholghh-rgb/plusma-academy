@@ -782,12 +782,18 @@ app.get('/api/profile/me', requireAuth, (req, res) => {
     .map((courseId) => db.courses.find((c) => c.id === courseId))
     .filter(Boolean)
     .map((c) => ({ id: c.id, title: c.title }));
+  const assignedCourses = (db.courseAssignments?.[req.user.id] || []).map((a) => {
+    const c = db.courses.find((course) => course.id === a.courseId);
+    return { courseId: a.courseId, title: c?.title || a.courseId, assignedAt: a.assignedAt };
+  });
+
   res.json({
     profile: { ...profile, portfolioItems: (profile.portfolioItems || []).map(sanitizePortfolioItem) },
     derivedSkills,
     badges: getEarnedBadges(derivedSkills),
     completedCourses,
     reputation: getReputationForUser(req.user.id),
+    assignedCourses,
   });
 });
 
@@ -1114,6 +1120,71 @@ app.post('/api/corporate/inquiries', (req, res) => {
   db.corporateInquiries.unshift(inquiry);
   saveDb();
   res.status(201).json({ inquiry });
+});
+
+// ==================== Phase 6: Corporate Academy (team + assignments) ====================
+// Real org linkage only -- an employee joins with a real invite code typed by
+// their employer; no fake team members or pre-seeded organizations.
+
+function genInviteCode() {
+  return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+
+app.post('/api/corporate/invite-code', requireRole('employer', 'admin'), (req, res) => {
+  const employer = db.users.find((u) => u.id === req.user.id);
+  if (!employer) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+  if (!employer.orgInviteCode) {
+    employer.orgInviteCode = genInviteCode();
+    saveDb();
+  }
+  res.json({ code: employer.orgInviteCode });
+});
+
+app.post('/api/corporate/join', requireAuth, (req, res) => {
+  if (req.user.role === 'employer' || req.user.role === 'admin') {
+    return res.status(400).json({ error: 'حساب کارفرما نمی تواند به یک سازمان دیگر بپیوندد.' });
+  }
+  const { code } = req.body || {};
+  const employer = db.users.find((u) => u.orgInviteCode && u.orgInviteCode === String(code || '').trim().toUpperCase());
+  if (!employer) return res.status(404).json({ error: 'کد دعوت نامعتبر است.' });
+
+  const me = db.users.find((u) => u.id === req.user.id);
+  if (!me) return res.status(404).json({ error: 'کاربر یافت نشد.' });
+  me.orgId = employer.id;
+  saveDb();
+  res.json({ orgName: employer.name });
+});
+
+app.get('/api/corporate/team', requireRole('employer', 'admin'), (req, res) => {
+  const members = db.users
+    .filter((u) => u.orgId === req.user.id)
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      skills: getDerivedSkills(u.id),
+      assignedCourses: (db.courseAssignments?.[u.id] || []).map((a) => {
+        const course = db.courses.find((c) => c.id === a.courseId);
+        return { courseId: a.courseId, title: course?.title || a.courseId, assignedAt: a.assignedAt };
+      }),
+    }));
+  res.json({ members });
+});
+
+app.post('/api/corporate/team/:userId/assign-course', requireRole('employer', 'admin'), (req, res) => {
+  const member = db.users.find((u) => u.id === req.params.userId && u.orgId === req.user.id);
+  if (!member) return res.status(404).json({ error: 'این کاربر عضو تیم شما نیست.' });
+  const { courseId } = req.body || {};
+  const course = db.courses.find((c) => c.id === courseId);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+
+  if (!db.courseAssignments) db.courseAssignments = {};
+  if (!db.courseAssignments[member.id]) db.courseAssignments[member.id] = [];
+  if (db.courseAssignments[member.id].some((a) => a.courseId === courseId)) {
+    return res.status(409).json({ error: 'این دوره قبلا به این فرد محول شده است.' });
+  }
+  db.courseAssignments[member.id].push({ courseId, assignedBy: req.user.id, assignedAt: new Date().toISOString() });
+  saveDb();
+  res.status(201).json({ ok: true });
 });
 
 // ==================== ADMIN-ONLY ENDPOINTS ====================

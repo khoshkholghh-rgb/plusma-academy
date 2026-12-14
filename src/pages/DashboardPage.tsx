@@ -1,4 +1,4 @@
-import { Award, BookOpen, Briefcase, CheckCircle2, Compass, FileText, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Award, BookOpen, Briefcase, Building2, CheckCircle2, Compass, FileText, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
@@ -12,6 +12,12 @@ interface CareerRoleMatch {
   title: string;
   summary: string;
   matchPct: number | null;
+}
+
+interface AssignedCourse {
+  courseId: string;
+  title: string;
+  assignedAt: string;
 }
 
 const STUDENT_BENEFITS = [
@@ -82,6 +88,40 @@ export function DashboardPage() {
       active = false;
     };
   }, [user]);
+
+  const [assignedCourses, setAssignedCourses] = useState<AssignedCourse[]>([]);
+  const [orgCode, setOrgCode] = useState('');
+  const [orgJoinMsg, setOrgJoinMsg] = useState('');
+  const [orgJoining, setOrgJoining] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    apiFetch<{ assignedCourses: AssignedCourse[] }>('/api/profile/me').then((res) => {
+      if (active) setAssignedCourses(res.assignedCourses || []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const handleJoinOrg = async () => {
+    if (!orgCode.trim()) return;
+    setOrgJoining(true);
+    setOrgJoinMsg('');
+    try {
+      const res = await apiFetch<{ orgName: string }>('/api/corporate/join', {
+        method: 'POST',
+        body: JSON.stringify({ code: orgCode.trim() }),
+      });
+      setOrgJoinMsg(`با موفقیت به سازمان «${res.orgName}» پیوستید.`);
+      setOrgCode('');
+    } catch (err) {
+      setOrgJoinMsg(err instanceof Error ? err.message : 'پیوستن به سازمان ناموفق بود.');
+    } finally {
+      setOrgJoining(false);
+    }
+  };
 
   usePageMeta({
     title: 'داشبورد کارآموز و کارجو | پلاسما آکادمی',
@@ -355,6 +395,52 @@ export function DashboardPage() {
               <span>استعلام کد گواهینامه</span>
             </Link>
           </div>
+        </div>
+      </div>
+
+      {/* Corporate Academy: org membership + courses assigned by an employer */}
+      <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+        <h2 className="font-extrabold text-base flex items-center gap-2">
+          <Building2 className="w-5 h-5 text-[var(--primary)]" />
+          <span>آکادمی سازمانی</span>
+        </h2>
+
+        {assignedCourses.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-xs font-bold">دوره های محول شده توسط سازمان شما:</div>
+            {assignedCourses.map((a) => (
+              <Link
+                key={a.courseId}
+                to={`/courses/${a.courseId}`}
+                className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[var(--bg)] text-xs hover:border-[var(--primary)] border border-transparent transition"
+              >
+                <span className="font-semibold">{a.title}</span>
+                <ArrowLeft className="w-3.5 h-3.5 text-[var(--primary)]" />
+              </Link>
+            ))}
+          </div>
+        )}
+
+        <div className="pt-3 border-t border-[var(--border)] space-y-2">
+          <div className="text-xs font-bold">پیوستن به سازمان با کد دعوت</div>
+          <div className="flex gap-2">
+            <input
+              value={orgCode}
+              onChange={(e) => setOrgCode(e.target.value)}
+              placeholder="کد دعوت سازمان"
+              dir="ltr"
+              className="flex-1 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] text-xs"
+            />
+            <button
+              type="button"
+              onClick={handleJoinOrg}
+              disabled={orgJoining}
+              className="px-4 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-bold disabled:opacity-60 shrink-0"
+            >
+              {orgJoining ? 'در حال پیوستن...' : 'پیوستن'}
+            </button>
+          </div>
+          {orgJoinMsg && <p className="text-xs text-[var(--muted)]">{orgJoinMsg}</p>}
         </div>
       </div>
     </div>

@@ -1,9 +1,141 @@
-import { Building2, CheckCircle2, Send } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Building2, CheckCircle2, Copy, Send, Users } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 
+import { useAcademy } from '../context/AcademyContext';
 import { apiFetch } from '../lib/api';
 
+interface TeamMember {
+  id: string;
+  name: string;
+  skills: Array<{ skillId: string; name: string; level: number }>;
+  assignedCourses: Array<{ courseId: string; title: string; assignedAt: string }>;
+}
+
+function EmployerTeamPanel() {
+  const { courses } = useAcademy();
+  const [code, setCode] = useState('');
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [assignTarget, setAssignTarget] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState('');
+
+  const load = () => {
+    Promise.all([
+      apiFetch<{ code: string }>('/api/corporate/invite-code', { method: 'POST' }),
+      apiFetch<{ members: TeamMember[] }>('/api/corporate/team'),
+    ])
+      .then(([codeRes, teamRes]) => {
+        setCode(codeRes.code);
+        setMembers(teamRes.members);
+      })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const handleAssign = async (userId: string) => {
+    const courseId = assignTarget[userId];
+    if (!courseId) return;
+    setMsg('');
+    try {
+      await apiFetch(`/api/corporate/team/${userId}/assign-course`, {
+        method: 'POST',
+        body: JSON.stringify({ courseId }),
+      });
+      load();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'محول کردن دوره ناموفق بود.');
+    }
+  };
+
+  return (
+    <div className="p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-6">
+      <h2 className="font-extrabold text-lg flex items-center gap-2">
+        <Users className="w-5 h-5 text-[var(--primary)]" />
+        <span>تیم سازمانی من</span>
+      </h2>
+
+      {!loading && (
+        <div className="p-4 rounded-xl bg-[var(--bg)] flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs text-[var(--muted)]">کد دعوت تیم (به کارمندان خود بدهید تا در داشبورد خود وارد کنند):</div>
+            <div className="font-mono font-extrabold text-lg mt-1" dir="ltr">{code}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigator.clipboard?.writeText(code)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border)] text-xs font-bold hover:border-[var(--primary)]"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>کپی</span>
+          </button>
+        </div>
+      )}
+
+      {msg && <p className="text-xs text-[var(--error)]">{msg}</p>}
+
+      {loading ? (
+        <p className="text-xs text-[var(--muted)]">در حال بارگذاری...</p>
+      ) : members.length === 0 ? (
+        <p className="text-xs text-[var(--muted)]">
+          هنوز عضوی به تیم شما نپیوسته است. کد دعوت بالا را به کارمندان خود بدهید تا از داشبورد کارآموزی خودشان وارد کنند.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {members.map((m) => (
+            <div key={m.id} className="p-4 rounded-xl bg-[var(--bg)] space-y-2.5">
+              <div className="font-bold text-sm">{m.name}</div>
+              {m.skills.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {m.skills.map((s) => (
+                    <span key={s.skillId} className="px-2 py-0.5 rounded bg-[var(--primary)]/10 text-[var(--primary)] text-[11px] font-semibold">
+                      {s.name}: {s.level.toFixed(1)}/۱۰
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-[var(--muted)]">هنوز مهارت اثبات‌شده‌ای از دوره‌ای ندارد.</p>
+              )}
+              {m.assignedCourses.length > 0 && (
+                <div className="text-[11px] text-[var(--muted)]">
+                  دوره‌های محول‌شده: {m.assignedCourses.map((a) => a.title).join('، ')}
+                </div>
+              )}
+              <div className="flex gap-2 pt-1">
+                <select
+                  value={assignTarget[m.id] || ''}
+                  onChange={(e) => setAssignTarget((t) => ({ ...t, [m.id]: e.target.value }))}
+                  className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs"
+                >
+                  <option value="">انتخاب دوره برای محول کردن...</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>{c.title}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleAssign(m.id)}
+                  className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-white text-xs font-bold shrink-0"
+                >
+                  محول کردن
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <p className="text-[11px] text-[var(--muted)] pt-2 border-t border-[var(--border)]">
+        مهارت‌های نمایش داده شده صرفاً بر اساس دوره‌های واقعی تکمیل‌شده و قبولی در آزمون هر عضو است.
+      </p>
+    </div>
+  );
+}
+
 export function CorporatePage() {
+  const { user } = useAcademy();
   const [company, setCompany] = useState('');
   const [contactName, setContactName] = useState('');
   const [phone, setPhone] = useState('');
@@ -40,6 +172,8 @@ export function CorporatePage() {
           نیاز آموزشی تیم را می سنجیم، سرفصل را بر پایه مسئله واقعی شرکت طراحی می کنیم و اثرگذاری آن را ارزیابی می کنیم.
         </p>
       </div>
+
+      {user?.role === 'employer' && <EmployerTeamPanel />}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-5 space-y-5">
