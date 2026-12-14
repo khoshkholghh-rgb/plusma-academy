@@ -295,14 +295,12 @@ const upload = multer({
 // Still, restrict to known origins rather than reflecting every Origin
 // header, as least-privilege default; override via ACADEMY_ALLOWED_ORIGINS
 // (comma-separated) if another origin genuinely needs direct API access.
-const DEFAULT_ALLOWED_ORIGINS = [
-  'https://academy.plusmaco.ir',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-];
+const IS_PROD = process.env.NODE_ENV === 'production';
+const DEFAULT_ALLOWED_ORIGINS = ['https://academy.plusmaco.ir'];
 const ALLOWED_ORIGINS = (process.env.ACADEMY_ALLOWED_ORIGINS
   ? process.env.ACADEMY_ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
   : DEFAULT_ALLOWED_ORIGINS);
+const LOCAL_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 const app = express();
 app.use(
@@ -310,8 +308,14 @@ app.use(
     origin(origin, cb) {
       // No Origin header (same-origin requests, curl, server-to-server,
       // health checks) is always allowed; it's cross-origin browser
-      // requests this is meant to restrict.
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+      // requests this is meant to restrict. Outside production, also allow
+      // any localhost/127.0.0.1 port -- Vite's dev server port varies
+      // (multiple local previews run side by side on different ports), so
+      // pinning one exact port would break local testing for no real
+      // security benefit (there's no production data to protect there).
+      if (!origin || ALLOWED_ORIGINS.includes(origin) || (!IS_PROD && LOCAL_ORIGIN_RE.test(origin))) {
+        return cb(null, true);
+      }
       const err = new Error('این خاستگاه مجاز به دسترسی نیست.');
       err.isClientValidationError = true;
       err.statusCode = 403;
@@ -653,7 +657,10 @@ app.get('/api/jobs', (_req, res) => {
   res.json({ jobs: (db.jobs || []).filter((j) => j.status === 'active') });
 });
 
-app.post('/api/jobs/:id/apply', (req, res) => {
+// Phase 14: applying now requires a real account (requireAuth), so every
+// application carries a real userId -- this is what lets the employer ATS
+// show genuine evidence (derived skills, role match) instead of nothing.
+app.post('/api/jobs/:id/apply', requireAuth, (req, res) => {
   const job = (db.jobs || []).find((j) => j.id === req.params.id && j.status === 'active');
   if (!job) return res.status(404).json({ error: 'فرصت شغلی فعال یافت نشد.' });
   const { fullName, phone, email, summary, consent } = req.body || {};
@@ -661,7 +668,7 @@ app.post('/api/jobs/:id/apply', (req, res) => {
     return res.status(400).json({ error: 'نام، شماره تماس و رضایت ارسال رزومه الزامی است.' });
   }
   const duplicate = (db.jobApplications || []).some(
-    (a) => a.jobId === job.id && a.phone === phone.trim()
+    (a) => a.jobId === job.id && a.userId === req.user.id
   );
   if (duplicate) {
     return res.status(409).json({ error: 'قبلا برای این فرصت شغلی درخواست ثبت کرده اید.' });
@@ -672,16 +679,36 @@ app.post('/api/jobs/:id/apply', (req, res) => {
     trackingCode,
     jobId: job.id,
     jobTitle: job.title,
+    userId: req.user.id,
     fullName: fullName.trim(),
     phone: phone.trim(),
     email: String(email || '').trim(),
     summary: String(summary || '').trim(),
+    stage: 'دریافت رزومه',
     status: 'ثبت شده',
     createdAt: new Date().toISOString(),
   };
   db.jobApplications.unshift(appRecord);
   saveDb();
   res.status(201).json({ application: appRecord });
+});
+
+// A user's own applications, with their live stage/status/recruiter note --
+// replaces the old client-only localStorage tracking, which could never
+// reflect a stage change an employer made after the user applied.
+app.get('/api/me/applications', requireAuth, (req, res) => {
+  const mine = (db.jobApplications || [])
+    .filter((a) => a.userId === req.user.id)
+    .map((a) => ({
+      id: a.id,
+      trackingCode: a.trackingCode,
+      jobId: a.jobId,
+      jobTitle: a.jobTitle,
+      stage: a.stage || 'دریافت رزومه',
+      status: a.status,
+      createdAt: a.createdAt,
+    }));
+  res.json({ applications: mine });
 });
 
 app.post('/api/career/general-request', (req, res) => {
@@ -847,9 +874,23 @@ app.post('/api/lms/courses/:id/submit-quiz', (req, res) => {
 });
 
 // ==================== V2 ATS KANBAN & TALENT POOL ====================
+// Phase 14: every application now carries a real userId (from requireAuth
+// on apply), so real evidence can be shown here instead of nothing. A
+// legacy application from before this phase has no userId -- it is shown
+// as-is, with no evidence (never fabricated) rather than hidden.
 app.get('/api/employers/ats', requireRole('employer', 'admin'), (_req, res) => {
+  const applications = (db.jobApplications || []).map((a) => {
+    if (!a.userId) return { ...a, verifiedIdentity: false, derivedSkillCount: 0, evidenceMatch: null };
+    const derivedSkills = getDerivedSkills(a.userId);
+    return {
+      ...a,
+      verifiedIdentity: true,
+      derivedSkillCount: derivedSkills.length,
+      evidenceMatch: getJobEvidenceMatch(a.userId, a.jobId),
+    };
+  });
   res.json({
-    applications: db.jobApplications || [],
+    applications,
     talentRequests: db.talentRequests || [],
   });
 });
@@ -1279,19 +1320,24 @@ app.get('/api/copilot/summary', requireAuth, (req, res) => {
 });
 
 // ==================== Phase 4: Evidence-based Job Matching ====================
-// Job applications are anonymous/guest submissions (name+phone, no account),
-// so there is no real evidence signal to show employers/ATS yet -- this stays
-// student-facing only, using the real careerRole <-> job linkage from Phase 1.
-app.get('/api/jobs/:id/evidence-match', requireAuth, (req, res) => {
-  const job = (db.jobs || []).find((j) => j.id === req.params.id);
-  if (!job) return res.status(404).json({ error: 'فرصت شغلی یافت نشد.' });
-
+// Real evidence match between a user and a job, via the job's linked career
+// role (Phase 1). Shared by the student-facing evidence-match route below
+// and (Phase 14) the employer ATS view, now that applications carry a real
+// userId and this signal can be shown to employers too.
+function getJobEvidenceMatch(userId, jobId) {
+  const job = (db.jobs || []).find((j) => j.id === jobId);
+  if (!job) return null;
   const role = (db.careerRoles || []).find((r) => (r.relatedJobIds || []).includes(job.id));
-  if (!role) return res.json({ matchPct: null, basis: 'none' });
-
-  const derived = Object.fromEntries(getDerivedSkills(req.user.id).map((s) => [s.skillId, s.level]));
+  if (!role) return { matchPct: null, basis: 'none' };
+  const derived = Object.fromEntries(getDerivedSkills(userId).map((s) => [s.skillId, s.level]));
   const { matchPct } = computeRoleMatchPct(role, derived);
-  res.json({ matchPct, basis: 'career-role', roleId: role.id, roleTitle: role.title });
+  return { matchPct, basis: 'career-role', roleId: role.id, roleTitle: role.title };
+}
+
+app.get('/api/jobs/:id/evidence-match', requireAuth, (req, res) => {
+  const result = getJobEvidenceMatch(req.user.id, req.params.id);
+  if (!result) return res.status(404).json({ error: 'فرصت شغلی یافت نشد.' });
+  res.json(result);
 });
 
 // ==================== Phase 5: Course Community Q&A + Reputation ====================

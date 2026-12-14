@@ -26,6 +26,16 @@ interface RecommendedCourse {
   reason: string;
 }
 
+interface MyJobApplication {
+  id: string;
+  trackingCode: string;
+  jobId: string;
+  jobTitle: string;
+  stage: string;
+  status: string;
+  createdAt: string;
+}
+
 const STUDENT_BENEFITS = [
   {
     icon: BookOpen,
@@ -65,6 +75,21 @@ export function DashboardPage() {
   } = useAcademy();
   const [searchParams, setSearchParams] = useSearchParams();
   const [paymentBanner, setPaymentBanner] = useState<{ ok: boolean; message: string } | null>(null);
+  const [myJobApplications, setMyJobApplications] = useState<MyJobApplication[]>([]);
+
+  // Phase 14: real, server-side application status (replaces the old
+  // localStorage-only tracking, which could never reflect a stage change an
+  // employer made after the user applied).
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    apiFetch<{ applications: MyJobApplication[] }>('/api/me/applications').then((res) => {
+      if (active) setMyJobApplications(res.applications || []);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     const orderId = searchParams.get('orderId');
@@ -367,16 +392,25 @@ export function DashboardPage() {
           )}
         </div>
 
-        {/* My Job Applications */}
+        {/* My Job Applications -- real applications (live stage) + any general requests (guest-style, tracked locally) */}
         <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
           <h2 className="font-extrabold text-base flex items-center gap-2">
             <Briefcase className="w-5 h-5 text-[var(--primary)]" />
-            <span>درخواست های شغلی من ({myApplications.length})</span>
+            <span>درخواست های شغلی من ({myJobApplications.length + myApplications.length})</span>
           </h2>
-          {myApplications.length === 0 ? (
+          {myJobApplications.length === 0 && myApplications.length === 0 ? (
             <p className="text-xs text-[var(--muted)]">هنوز درخواست شغلی ثبت نکرده اید.</p>
           ) : (
             <div className="space-y-2 text-xs">
+              {myJobApplications.slice(0, 3).map((app) => (
+                <div key={app.id} className="p-3 rounded-xl bg-[var(--bg)] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold">{app.jobTitle}</div>
+                    <div className="font-mono text-[11px] text-[var(--muted)]">{app.trackingCode}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-[var(--primary)]/15 text-[var(--primary)] font-bold">{app.stage}</span>
+                </div>
+              ))}
               {myApplications.slice(0, 3).map((app) => (
                 <div key={app.trackingCode} className="p-3 rounded-xl bg-[var(--bg)] flex items-center justify-between gap-2">
                   <div>
