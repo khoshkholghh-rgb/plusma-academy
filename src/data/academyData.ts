@@ -30,6 +30,12 @@ export interface Course {
   syllabus: { title: string; topics: string[] }[];
   sampleLesson: CourseLessonExercise;
   previewVideoUrl?: string;
+  // Phase 19: real per-lesson video, keyed by "<chapterIndex>-<topicIndex>"
+  // -- the exact same lessonKey scheme already used for completedLessons
+  // and progress tracking. A missing key means no video has been uploaded
+  // for that lesson yet; the player never shows a fake/placeholder video.
+  lessonVideos?: Record<string, { fileId: string; originalName?: string; uploadedAt: string }>;
+  ownerId?: string;
   badge?: string;
   status?: 'published' | 'pending';
   salesCount?: number;

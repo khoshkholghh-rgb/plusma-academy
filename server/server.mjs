@@ -11,6 +11,7 @@ import {
   requireRole,
   signToken,
   verifyPassword,
+  verifyToken,
 } from './auth.mjs';
 import { createDatabaseAdapter } from './db.mjs';
 import { getOtpConfig, sendOtpCode, verifyOtpCode } from './otp.mjs';
@@ -21,10 +22,16 @@ const HOST = process.env.HOST || '127.0.0.1';
 const DATA_DIR = process.env.ACADEMY_DATA_DIR || path.resolve('./data');
 const UPLOADS_DIR = process.env.ACADEMY_UPLOADS_DIR || path.join(DATA_DIR, 'uploads');
 const PRIVATE_DIR = path.join(DATA_DIR, 'private');
+// Phase 19: real lesson videos live here, NOT under UPLOADS_DIR -- this
+// folder is never mounted with express.static, so a file here has no
+// direct public URL at all. The only way to it is the short-lived signed
+// token issued by GET /api/lms/courses/:id/lessons/:lessonKey/video-token.
+const LESSON_VIDEOS_DIR = path.join(PRIVATE_DIR, 'lesson-videos');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_DIR, { recursive: true });
+fs.mkdirSync(LESSON_VIDEOS_DIR, { recursive: true });
 
 const dbAdapter = createDatabaseAdapter(DATA_DIR);
 let db = dbAdapter.loadJson();
@@ -73,6 +80,22 @@ function grantCourseEntitlements(userId, courseIds, source, sourceRef) {
       grantedAt,
     });
   }
+}
+
+// Phase 19: the real, single check for "is this person actually allowed
+// into this course's learning environment" -- admin, the course's own
+// instructor (so they can preview their own content), or a user with a
+// real enrollment grant in db.enrollments (set by grantCourseEntitlements
+// on successful payment, removed on refund -- see the refund route). This
+// is deliberately the same source of truth every other page already reads,
+// not a new, possibly-inconsistent access list.
+function hasLmsAccess(user, course) {
+  if (!course) return false;
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (course.ownerId && course.ownerId === user.id) return true;
+  const enrolled = db.enrollments?.[user.id] || [];
+  return enrolled.includes(course.id);
 }
 
 // Phase 17: Order domain. Every paid order gets a real, sequential invoice
@@ -439,6 +462,36 @@ const upload = multer({
   fileFilter: mediaUploadFileFilter,
 });
 
+// Phase 19: a separate multer instance that writes into LESSON_VIDEOS_DIR
+// (private, not statically served) instead of UPLOADS_DIR (public). Video
+// files only, up to 1GB -- a real recorded lesson can run well past the
+// 200MB limit used for preview clips and media-library assets.
+const lessonVideoStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, LESSON_VIDEOS_DIR),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase() || '.mp4';
+    cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+  },
+});
+
+function lessonVideoFileFilter(_req, file, cb) {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+  const { mimePrefix, extensions } = ALLOWED_MEDIA_TYPES.video;
+  if (!mime.startsWith(mimePrefix) || !extensions.includes(ext)) {
+    const err = new Error('فقط فایل ویدئویی معتبر (mp4, webm, mov, m4v) برای ویدیوی درس قابل بارگذاری است.');
+    err.isClientValidationError = true;
+    return cb(err);
+  }
+  cb(null, true);
+}
+
+const lessonVideoUpload = multer({
+  storage: lessonVideoStorage,
+  limits: { fileSize: 1024 * 1024 * 1024 },
+  fileFilter: lessonVideoFileFilter,
+});
+
 // Allowed cross-origin callers for the API. Auth here is a Bearer token
 // from localStorage, not a cookie, so an open CORS policy can't be used to
 // silently ride a logged-in user's session the way cookie-based CSRF would
@@ -682,6 +735,150 @@ app.get('/api/instructor/courses', requireRole('instructor', 'admin'), (req, res
       ? db.courses
       : db.courses.filter((c) => c.ownerId === req.user.id || c.status !== 'pending');
   res.json({ courses: mine });
+});
+
+// ==================== LESSON VIDEO SECURITY (Phase 19) ====================
+// Real per-lesson video, delivered only through a short-lived signed URL --
+// never a public /uploads path. See hasLmsAccess above and LESSON_VIDEOS_DIR
+// at the top of this file for the two halves of this design. This is a
+// honest, practical deterrent (no public link, no permanent link, no
+// download without devtools), not real DRM -- nothing here claims to stop
+// screen recording or a determined technical user, and the admin-facing
+// copy for this feature says so explicitly.
+function lessonKeyExists(course, lessonKey) {
+  const [ci, ti] = String(lessonKey || '').split('-').map(Number);
+  const chapter = course.syllabus?.[ci];
+  return Boolean(chapter && chapter.topics && chapter.topics[ti] !== undefined);
+}
+
+function courseOwnedBy(course, user) {
+  return user.role === 'admin' || (course.ownerId && course.ownerId === user.id);
+}
+
+app.post(
+  '/api/instructor/courses/:courseId/lessons/:lessonKey/video',
+  requireRole('instructor', 'admin'),
+  lessonVideoUpload.single('file'),
+  (req, res) => {
+    const course = db.courses.find((c) => c.id === req.params.courseId);
+    if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+    if (!courseOwnedBy(course, req.user)) {
+      return res.status(403).json({ error: 'شما مالک این دوره نیستید.' });
+    }
+    if (!lessonKeyExists(course, req.params.lessonKey)) {
+      return res.status(400).json({ error: 'این درس در سرفصل دوره یافت نشد.' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'فایلی ارسال نشده است.' });
+
+    if (!course.lessonVideos) course.lessonVideos = {};
+    const previous = course.lessonVideos[req.params.lessonKey];
+    course.lessonVideos[req.params.lessonKey] = {
+      fileId: req.file.filename,
+      originalName: req.file.originalname,
+      uploadedAt: new Date().toISOString(),
+    };
+    saveDb();
+
+    // Clean up the replaced file only after the new path is saved, so a
+    // crash mid-request never leaves the lesson with no playable video.
+    if (previous?.fileId) {
+      fs.unlink(path.join(LESSON_VIDEOS_DIR, previous.fileId), () => {});
+    }
+
+    res.status(201).json({ lessonVideos: course.lessonVideos });
+  }
+);
+
+app.delete(
+  '/api/instructor/courses/:courseId/lessons/:lessonKey/video',
+  requireRole('instructor', 'admin'),
+  (req, res) => {
+    const course = db.courses.find((c) => c.id === req.params.courseId);
+    if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+    if (!courseOwnedBy(course, req.user)) {
+      return res.status(403).json({ error: 'شما مالک این دوره نیستید.' });
+    }
+    const existing = course.lessonVideos?.[req.params.lessonKey];
+    if (existing?.fileId) {
+      fs.unlink(path.join(LESSON_VIDEOS_DIR, existing.fileId), () => {});
+      delete course.lessonVideos[req.params.lessonKey];
+      saveDb();
+    }
+    res.json({ lessonVideos: course.lessonVideos || {} });
+  }
+);
+
+// Issues a short-lived (30 min) signed token scoped to exactly this user +
+// course + lesson. Re-checked on every single streaming request below --
+// so it is never a permanent link, and it stops working the moment the
+// student loses access (e.g. a refund revokes db.enrollments immediately;
+// any token already issued simply fails hasLmsAccess on its next request).
+app.get('/api/lms/courses/:id/lessons/:lessonKey/video-token', requireAuth, (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!hasLmsAccess(req.user, course)) {
+    return res.status(403).json({ error: 'برای دسترسی به این دوره باید ابتدا ثبت نام یا خرید را تکمیل کنید.' });
+  }
+  const lessonVideo = course.lessonVideos?.[req.params.lessonKey];
+  if (!lessonVideo) {
+    return res.status(404).json({ error: 'برای این درس هنوز ویدیویی بارگذاری نشده است.' });
+  }
+  const token = signToken(
+    { purpose: 'lesson-video', courseId: course.id, lessonKey: req.params.lessonKey, userId: req.user.id },
+    30 * 60
+  );
+  res.json({ token, expiresInSec: 30 * 60 });
+});
+
+// The actual stream -- deliberately outside /api (no JSON auth header, a
+// <video> tag can't send one) and outside /uploads (no static directory
+// listing, no permanent public path). Every request re-verifies the token
+// and re-checks the live course/lesson, not just the token's signature, so
+// a lesson video removed by its instructor stops streaming immediately
+// even against an unexpired token.
+app.get('/api/stream/lesson-video', (req, res) => {
+  const payload = verifyToken(String(req.query.token || ''));
+  if (!payload || payload.purpose !== 'lesson-video') {
+    return res.status(401).json({ error: 'توکن پخش نامعتبر یا منقضی شده است.' });
+  }
+  const course = db.courses.find((c) => c.id === payload.courseId);
+  const lessonVideo = course?.lessonVideos?.[payload.lessonKey];
+  if (!lessonVideo) return res.status(404).json({ error: 'ویدیو یافت نشد.' });
+
+  const filePath = path.join(LESSON_VIDEOS_DIR, lessonVideo.fileId);
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    return res.status(404).json({ error: 'فایل ویدیو روی سرور یافت نشد.' });
+  }
+
+  const range = req.headers.range;
+  const extMime = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/x-m4v' };
+  res.setHeader('Content-Type', extMime[path.extname(filePath).toLowerCase()] || 'video/mp4');
+  res.setHeader('Accept-Ranges', 'bytes');
+  // No caching anywhere along the way -- a shared/CDN cache of this
+  // response would quietly turn a 30-minute token into a permanent link.
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('Content-Disposition', 'inline');
+
+  if (!range) {
+    res.setHeader('Content-Length', stat.size);
+    fs.createReadStream(filePath).pipe(res);
+    return;
+  }
+
+  const match = /bytes=(\d*)-(\d*)/.exec(range);
+  const start = match && match[1] ? Number(match[1]) : 0;
+  const end = match && match[2] ? Number(match[2]) : stat.size - 1;
+  if (Number.isNaN(start) || Number.isNaN(end) || start > end || end >= stat.size) {
+    res.setHeader('Content-Range', `bytes */${stat.size}`);
+    return res.status(416).end();
+  }
+  res.status(206);
+  res.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`);
+  res.setHeader('Content-Length', end - start + 1);
+  fs.createReadStream(filePath, { start, end }).pipe(res);
 });
 
 // ==================== PACKAGE ENGINE (Phase 16) ====================
@@ -1618,11 +1815,20 @@ const LMS_QUIZ_BANK = {
   ],
 };
 
-app.get('/api/lms/courses/:id', (req, res) => {
+// Phase 19: previously these three LMS routes accepted ANY caller --
+// including a logged-out "guest" -- and would still mark lessons complete,
+// grade the quiz and (on submit-quiz below) issue a real, QR-verifiable
+// certificate with no purchase at all. requireAuth + hasLmsAccess close
+// that: only an actually-enrolled student (or the course's own instructor,
+// or an admin) reaches the handler. db.enrollments is unchanged by this --
+// a real paying/enrolled student sees no difference at all.
+app.get('/api/lms/courses/:id', requireAuth, (req, res) => {
   const course = db.courses.find((c) => c.id === req.params.id);
   if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
-  const user = extractAuthUser(req);
-  const userKey = user?.id || 'guest';
+  if (!hasLmsAccess(req.user, course)) {
+    return res.status(403).json({ error: 'برای دسترسی به این دوره باید ابتدا ثبت نام یا خرید را تکمیل کنید.' });
+  }
+  const userKey = req.user.id;
   const completed = db.completedLessons?.[userKey]?.[course.id] || [];
   const quizResult = db.quizResults?.[userKey]?.[course.id] || null;
   const bank = LMS_QUIZ_BANK[course.id] || LMS_QUIZ_BANK.default;
@@ -1634,17 +1840,21 @@ app.get('/api/lms/courses/:id', (req, res) => {
     completedLessons: completed,
     quizResult,
     questions: safeQuestions,
+    lessonVideoLessons: Object.keys(course.lessonVideos || {}),
   });
 });
 
-app.post('/api/lms/courses/:id/complete-lesson', (req, res) => {
+app.post('/api/lms/courses/:id/complete-lesson', requireAuth, (req, res) => {
   const course = db.courses.find((c) => c.id === req.params.id);
   if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!hasLmsAccess(req.user, course)) {
+    return res.status(403).json({ error: 'برای دسترسی به این دوره باید ابتدا ثبت نام یا خرید را تکمیل کنید.' });
+  }
   const { lessonKey } = req.body || {};
   if (!lessonKey) return res.status(400).json({ error: 'شناسه درس الزامی است.' });
 
-  const user = extractAuthUser(req);
-  const userKey = user?.id || 'guest';
+  const user = req.user;
+  const userKey = user.id;
   if (!db.completedLessons) db.completedLessons = {};
   if (!db.completedLessons[userKey]) db.completedLessons[userKey] = {};
   const list = new Set(db.completedLessons[userKey][course.id] || []);
@@ -1665,9 +1875,12 @@ app.post('/api/lms/courses/:id/complete-lesson', (req, res) => {
   res.json({ completedLessons: Array.from(list), progressPct: totalPct });
 });
 
-app.post('/api/lms/courses/:id/submit-quiz', (req, res) => {
+app.post('/api/lms/courses/:id/submit-quiz', requireAuth, (req, res) => {
   const course = db.courses.find((c) => c.id === req.params.id);
   if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!hasLmsAccess(req.user, course)) {
+    return res.status(403).json({ error: 'برای دسترسی به این دوره باید ابتدا ثبت نام یا خرید را تکمیل کنید.' });
+  }
   const { answers, studentName } = req.body || {};
   const bank = LMS_QUIZ_BANK[course.id] || LMS_QUIZ_BANK.default;
 
@@ -1678,8 +1891,8 @@ app.post('/api/lms/courses/:id/submit-quiz', (req, res) => {
   const score = Math.round((correctCount / bank.length) * 100);
   const passed = score >= 66;
 
-  const user = extractAuthUser(req);
-  const userKey = user?.id || 'guest';
+  const user = req.user;
+  const userKey = user.id;
   if (!db.quizResults) db.quizResults = {};
   if (!db.quizResults[userKey]) db.quizResults[userKey] = {};
   db.quizResults[userKey][course.id] = { score, passed, submittedAt: new Date().toISOString() };
@@ -1689,8 +1902,8 @@ app.post('/api/lms/courses/:id/submit-quiz', (req, res) => {
     const code = generateUniqueCertificateCode();
     issuedCert = {
       code,
-      userId: user?.id || null,
-      studentName: String(studentName || user?.name || 'فراگیر پلاسما آکادمی').trim(),
+      userId: user.id,
+      studentName: String(studentName || user.name || 'فراگیر پلاسما آکادمی').trim(),
       courseId: course.id,
       courseTitle: course.title,
       hours: course.duration,
