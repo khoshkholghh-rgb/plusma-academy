@@ -400,3 +400,17 @@ CREATE TABLE IF NOT EXISTS lab_submissions (
 );
 CREATE INDEX IF NOT EXISTS idx_lab_submissions_exercise ON lab_submissions(exercise_id);
 CREATE INDEX IF NOT EXISTS idx_lab_submissions_user ON lab_submissions(user_id);
+
+-- Phase 21: Notifications Engine (documented only, see note at top of file --
+-- never queried directly; all real reads/writes go through db.json).
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT,
+  link TEXT,
+  read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);

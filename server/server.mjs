@@ -66,6 +66,40 @@ function saveDb() {
   dbAdapter.saveJson(db);
 }
 
+// Notifications Engine (Phase 21): a real, in-site notification record
+// per user, written only at the moment a real event actually happens
+// elsewhere in this file (a sale confirmed, a lab submission reviewed, a
+// refund decided, a mentor session confirmed) -- never a scheduled/fake
+// reminder and never a guessed outcome. There is no SMTP configured in
+// this environment, so this is in-site only for now; email delivery can
+// be added later as a thin wrapper around the same call sites once real
+// SMTP credentials exist, without changing anything here.
+const NOTIFICATIONS_PER_USER_CAP = 200;
+function notifyUser(userId, { type, title, body, link }) {
+  if (!userId || !title) return;
+  db.notifications = db.notifications || [];
+  db.notifications.push({
+    id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    userId,
+    type: type || 'general',
+    title: String(title).slice(0, 200),
+    body: body ? String(body).slice(0, 500) : '',
+    link: link || '',
+    read: false,
+    createdAt: new Date().toISOString(),
+  });
+  // Keep each user's own notification history bounded -- trim their
+  // oldest once they pass the cap, never another user's.
+  const mine = db.notifications.filter((n) => n.userId === userId);
+  if (mine.length > NOTIFICATIONS_PER_USER_CAP) {
+    const toDrop = mine
+      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+      .slice(0, mine.length - NOTIFICATIONS_PER_USER_CAP)
+      .map((n) => n.id);
+    db.notifications = db.notifications.filter((n) => !toDrop.includes(n.id));
+  }
+}
+
 // Entitlement Engine (Phase 16): additive, append-only audit log of every
 // grant of course access and why it happened. This NEVER replaces
 // db.enrollments -- every existing page (LMS player, dashboard, bootstrap)
@@ -1253,6 +1287,18 @@ app.post('/api/payments/verify', async (req, res) => {
           source: 'direct_purchase',
           sourceRef: order.id,
         });
+        notifyUser(session.studentId, {
+          type: 'mentor-session',
+          title: 'جلسه منتورینگ شما تایید شد',
+          body: `جلسه با ${session.mentorName || 'مدرس'} رزرو و پرداخت شد.`,
+          link: '/dashboard',
+        });
+        notifyUser(session.mentorId, {
+          type: 'mentor-session',
+          title: 'یک جلسه منتورینگ جدید رزرو شد',
+          body: 'یک دانشجو جلسه مشاوره فردی با شما رزرو و پرداخت کرد.',
+          link: '/instructor-portal',
+        });
       }
       saveDb();
       return res.json({
@@ -1282,6 +1328,23 @@ app.post('/api/payments/verify', async (req, res) => {
         order.packageId ? 'package' : 'direct_purchase',
         order.packageId || order.id
       );
+      const purchasedCourses = db.courses.filter((c) => order.courseIds.includes(c.id));
+      purchasedCourses.forEach((c) => {
+        notifyUser(targetUserId, {
+          type: 'purchase',
+          title: `دسترسی به دوره «${c.title}» فعال شد`,
+          body: 'خرید شما تایید شد و هم‌اکنون می‌توانید وارد محیط دوره شوید.',
+          link: `/lms/${c.id}`,
+        });
+        if (c.ownerId && c.ownerId !== targetUserId) {
+          notifyUser(c.ownerId, {
+            type: 'sale',
+            title: `فروش جدید در دوره «${c.title}»`,
+            body: 'یک دانشجوی جدید در دوره شما ثبت‌نام کرد.',
+            link: '/instructor-portal',
+          });
+        }
+      });
     }
     saveDb();
 
@@ -1407,6 +1470,14 @@ app.patch('/api/admin/refund-requests/:id', requireRole('admin'), (req, res) => 
   request.adminNote = String(adminNote || '').trim();
   request.decidedAt = new Date().toISOString();
   request.decidedBy = req.user.id;
+  if (request.userId) {
+    notifyUser(request.userId, {
+      type: 'refund',
+      title: `نتیجه درخواست بازگشت وجه: ${status}`,
+      body: request.adminNote || '',
+      link: '/dashboard',
+    });
+  }
   saveDb();
   res.json({ refundRequest: request });
 });
@@ -2378,6 +2449,12 @@ app.patch('/api/instructor/lab-submissions/:submissionId/review', requireRole('i
   submission.skillLevel = Math.round(level * 10) / 10;
   submission.reviewedAt = new Date().toISOString();
   submission.reviewedBy = req.user.id;
+  notifyUser(submission.userId, {
+    type: 'lab-feedback',
+    title: `بازخورد مدرس برای تمرین «${course.title}» ثبت شد`,
+    body: `سطح مهارت ثبت‌شده: ${submission.skillLevel} از ۱۰`,
+    link: `/lms/${course.id}`,
+  });
   saveDb();
   res.json({ submission: sanitizeLabSubmission(submission) });
 });
@@ -2398,6 +2475,36 @@ app.get('/api/lab-submissions/:id/file', requireAuth, (req, res) => {
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'فایل روی سرور یافت نشد.' });
   res.setHeader('Cache-Control', 'no-store, private');
   res.download(filePath, submission.fileOriginalName || submission.fileId);
+});
+
+// ==================== Phase 21: Notifications Engine ====================
+// Real, in-site notifications only -- every entry here was written by
+// notifyUser() at the moment of a real event (see the call sites next to
+// purchase confirmation, mentor-session confirmation, refund decisions and
+// Phase 20 lab review above). Nothing here is scheduled or synthetic.
+app.get('/api/notifications', requireAuth, (req, res) => {
+  const mine = (db.notifications || [])
+    .filter((n) => n.userId === req.user.id)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, 50);
+  const unreadCount = (db.notifications || []).filter((n) => n.userId === req.user.id && !n.read).length;
+  res.json({ notifications: mine, unreadCount });
+});
+
+app.patch('/api/notifications/:id/read', requireAuth, (req, res) => {
+  const notif = (db.notifications || []).find((n) => n.id === req.params.id && n.userId === req.user.id);
+  if (!notif) return res.status(404).json({ error: 'اعلان یافت نشد.' });
+  notif.read = true;
+  saveDb();
+  res.json({ ok: true });
+});
+
+app.patch('/api/notifications/read-all', requireAuth, (req, res) => {
+  (db.notifications || []).forEach((n) => {
+    if (n.userId === req.user.id) n.read = true;
+  });
+  saveDb();
+  res.json({ ok: true });
 });
 
 // ==================== Phase 2: Career Explorer & Skill Gap Analysis ====================
