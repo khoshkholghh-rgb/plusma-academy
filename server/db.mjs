@@ -70,6 +70,10 @@ export function createDatabaseAdapter(dataDir) {
       parsed.siteSettings.referralCommissionPercent = seed.siteSettings.referralCommissionPercent;
     }
 
+    // Phase 20: Plusma Lab -- backfill.
+    parsed.labExercises = parsed.labExercises || [];
+    parsed.labSubmissions = parsed.labSubmissions || [];
+
     // Phase 9: the talent pool used to be a hardcoded list of 3 fake
     // candidates shown to real employers. It is now always computed live
     // from real opted-in users with real evidence (see
