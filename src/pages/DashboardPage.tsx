@@ -1,4 +1,4 @@
-import { ArrowLeft, Award, BookOpen, Briefcase, Building2, CheckCircle2, Compass, FileText, Lightbulb, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Award, BookOpen, Briefcase, Building2, CheckCircle2, Compass, FileText, Lightbulb, ShoppingBag, Sparkles, TrendingUp, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
@@ -35,6 +35,22 @@ interface MyJobApplication {
   status: string;
   createdAt: string;
 }
+
+interface MyMentorSession {
+  id: string;
+  mentorName: string;
+  startsAt: string;
+  durationMin: number;
+  status: 'pending_payment' | 'confirmed' | 'completed' | 'cancelled';
+  createdAt: string;
+}
+
+const MENTOR_SESSION_STATUS_LABEL: Record<MyMentorSession['status'], string> = {
+  pending_payment: 'در انتظار پرداخت',
+  confirmed: 'تایید شده',
+  completed: 'برگزار شده',
+  cancelled: 'لغو شده',
+};
 
 const STUDENT_BENEFITS = [
   {
@@ -76,6 +92,13 @@ export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [paymentBanner, setPaymentBanner] = useState<{ ok: boolean; message: string } | null>(null);
   const [myJobApplications, setMyJobApplications] = useState<MyJobApplication[]>([]);
+  const [myMentorSessions, setMyMentorSessions] = useState<MyMentorSession[]>([]);
+
+  const loadMentorSessions = () => {
+    apiFetch<{ sessions: MyMentorSession[] }>('/api/me/mentor-sessions').then((res) => {
+      setMyMentorSessions(res.sessions || []);
+    });
+  };
 
   // Phase 14: real, server-side application status (replaces the old
   // localStorage-only tracking, which could never reflect a stage change an
@@ -91,13 +114,51 @@ export function DashboardPage() {
     };
   }, [user]);
 
+  // Phase 15: real mentor-marketplace bookings.
+  useEffect(() => {
+    if (!user) return;
+    loadMentorSessions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
   useEffect(() => {
     const orderId = searchParams.get('orderId');
     const authority = searchParams.get('Authority') || searchParams.get('trackId') || '';
     const status = searchParams.get('Status');
+    const kind = searchParams.get('kind');
     if (!orderId) return;
 
     let active = true;
+
+    // A mentor-session order is tagged with kind=mentor-session on the
+    // gateway return URL (see payment.mjs returnPath) so it never runs the
+    // course-enrollment logic in verifyGatewayCallback below.
+    if (kind === 'mentor-session') {
+      apiFetch<{ verified: boolean; refId?: string }>('/api/payments/verify', {
+        method: 'POST',
+        body: JSON.stringify({ orderId, authority }),
+      })
+        .then((res) => {
+          if (!active) return;
+          setPaymentBanner({
+            ok: res.verified,
+            message: res.verified
+              ? `جلسه منتورینگ با موفقیت پرداخت و رزرو شد. کد پیگیری: ${res.refId || ''}`
+              : 'تایید پرداخت جلسه منتورینگ انجام نشد.',
+          });
+          setSearchParams({}, { replace: true });
+          if (res.verified) loadMentorSessions();
+        })
+        .catch((err) => {
+          if (!active) return;
+          setPaymentBanner({ ok: false, message: err instanceof Error ? err.message : 'خطا در تایید پرداخت' });
+          setSearchParams({}, { replace: true });
+        });
+      return () => {
+        active = false;
+      };
+    }
+
     verifyGatewayCallback(orderId, authority, status).then((res) => {
       if (!active) return;
       setPaymentBanner({ ok: res.ok, message: res.message });
@@ -106,6 +167,7 @@ export function DashboardPage() {
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, setSearchParams, verifyGatewayCallback]);
 
   const [topCareerRole, setTopCareerRole] = useState<CareerRoleMatch | null>(null);
@@ -424,6 +486,36 @@ export function DashboardPage() {
           )}
           <Link to="/jobs" className="inline-block text-xs font-bold text-[var(--primary)] hover:underline">
             مشاهده فرصت های شغلی ←
+          </Link>
+        </div>
+
+        {/* My Mentor Sessions (Phase 15) -- real bookings, no fake data */}
+        <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <h2 className="font-extrabold text-base flex items-center gap-2">
+            <UserCheck className="w-5 h-5 text-[var(--primary)]" />
+            <span>جلسات منتورینگ من ({myMentorSessions.length})</span>
+          </h2>
+          {myMentorSessions.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">هنوز جلسه منتورینگی رزرو نکرده اید.</p>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {myMentorSessions.slice(0, 3).map((s) => (
+                <div key={s.id} className="p-3 rounded-xl bg-[var(--bg)] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold">{s.mentorName}</div>
+                    <div className="text-[11px] text-[var(--muted)]">
+                      {new Date(s.startsAt).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' })}
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-[var(--primary)]/15 text-[var(--primary)] font-bold">
+                    {MENTOR_SESSION_STATUS_LABEL[s.status]}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <Link to="/mentors" className="inline-block text-xs font-bold text-[var(--primary)] hover:underline">
+            مشاهده بازار منتورها ←
           </Link>
         </div>
 

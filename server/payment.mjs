@@ -21,8 +21,12 @@ export function getPaymentConfig() {
   };
 }
 
-export async function createPaymentRequest({ orderId, amountToman, description, mobile }) {
+export async function createPaymentRequest({ orderId, amountToman, description, mobile, returnPath }) {
   const cfg = getPaymentConfig();
+  // returnPath lets a caller (e.g. the mentor-marketplace booking flow) tag
+  // the gateway's return URL so the dashboard knows which verify logic to
+  // run on the way back, without changing the default course-checkout path.
+  const callbackUrl = `${cfg.publicBaseUrl}${returnPath || `/dashboard?orderId=${orderId}`}`;
 
   if (cfg.provider === 'zarinpal' && cfg.zarinpalMerchant) {
     const amountRial = amountToman * 10;
@@ -32,7 +36,7 @@ export async function createPaymentRequest({ orderId, amountToman, description, 
       body: JSON.stringify({
         merchant_id: cfg.zarinpalMerchant,
         amount: amountRial,
-        callback_url: `${cfg.publicBaseUrl}/dashboard?orderId=${orderId}`,
+        callback_url: callbackUrl,
         description,
         metadata: mobile ? { mobile } : undefined,
       }),
@@ -57,7 +61,7 @@ export async function createPaymentRequest({ orderId, amountToman, description, 
       body: JSON.stringify({
         merchant: cfg.zibalMerchant,
         amount: amountRial,
-        callbackUrl: `${cfg.publicBaseUrl}/dashboard?orderId=${orderId}`,
+        callbackUrl,
         description,
         mobile,
       }),
