@@ -74,6 +74,9 @@ export function createDatabaseAdapter(dataDir) {
     parsed.labExercises = parsed.labExercises || [];
     parsed.labSubmissions = parsed.labSubmissions || [];
 
+    // Phase 21: Notifications Engine -- backfill.
+    parsed.notifications = parsed.notifications || [];
+
     // Phase 9: the talent pool used to be a hardcoded list of 3 fake
     // candidates shown to real employers. It is now always computed live
     // from real opted-in users with real evidence (see

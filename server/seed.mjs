@@ -669,6 +669,11 @@ export function createInitialDb() {
     labExercises: [],
     labSubmissions: [],
 
+    // Phase 21: Notifications Engine -- every entry is written only at the
+    // moment of a real event (purchase confirmed, refund decided, mentor
+    // session confirmed, lab feedback given). Empty by default.
+    notifications: [],
+
     // Phase 5: per-course community Q&A -- empty by default, no seeded/fake posts.
     courseQuestions: [],
 

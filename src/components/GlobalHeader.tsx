@@ -2,6 +2,7 @@ import { Menu, Moon, Settings, ShoppingBag, Sun, User, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { GLOBAL_NAV_LINKS } from '../data/academyData';
+import { NotificationBell } from './NotificationBell';
 
 interface GlobalHeaderProps {
   mobileMenuOpen: boolean;
@@ -94,6 +95,8 @@ export function GlobalHeader({
               </span>
             )}
           </button>
+
+          <NotificationBell />
 
           <Link
             to="/dashboard"
