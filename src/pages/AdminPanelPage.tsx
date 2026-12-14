@@ -8,6 +8,7 @@ import {
   Headphones,
   Image as ImageIcon,
   LayoutDashboard,
+  Layers,
   Plus,
   Settings,
   Trash2,
@@ -17,9 +18,22 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AuthGate } from '../components/AuthGate';
 import { useAcademy } from '../context/AcademyContext';
 import { type Course, type DepartmentId } from '../data/academyData';
+import { apiFetch } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
-type AdminTab = 'overview' | 'courses' | 'media' | 'articles' | 'podcasts' | 'settings';
+type AdminTab = 'overview' | 'courses' | 'packages' | 'media' | 'articles' | 'podcasts' | 'settings';
+
+interface AdminPackage {
+  id: string;
+  title: string;
+  type: string;
+  description: string;
+  courseIds: string[];
+  priceNum: number;
+  instructorName: string;
+  status: 'published' | 'pending';
+  salesCount: number;
+}
 
 export function AdminPanelPage() {
   usePageMeta({
@@ -79,6 +93,31 @@ function AdminPanelContent() {
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3500);
+  };
+
+  // Phase 16: packages aren't part of the shared AcademyContext bootstrap --
+  // loaded directly here, the same self-contained pattern used for the
+  // mentor marketplace in the instructor portal.
+  const [packages, setPackages] = useState<AdminPackage[]>([]);
+  const loadPackages = () => {
+    apiFetch<{ packages: AdminPackage[] }>('/api/instructor/packages').then((res) => {
+      setPackages(res.packages || []);
+    });
+  };
+  useEffect(loadPackages, []);
+
+  const packagePendingCount = packages.filter((p) => p.status === 'pending').length;
+
+  const handlePublishPackage = async (pkg: AdminPackage) => {
+    await apiFetch(`/api/packages/${pkg.id}`, { method: 'PATCH', body: JSON.stringify({ status: 'published' }) });
+    notify(`بسته «${pkg.title}» تایید و منتشر شد.`);
+    loadPackages();
+  };
+
+  const handleRejectPackage = async (pkg: AdminPackage) => {
+    await apiFetch(`/api/packages/${pkg.id}`, { method: 'DELETE' });
+    notify(`بسته «${pkg.title}» رد و حذف شد.`);
+    loadPackages();
   };
 
   // Course form state
@@ -290,6 +329,7 @@ function AdminPanelContent() {
           [
             { id: 'overview', label: 'نمای کلی', icon: LayoutDashboard },
             { id: 'courses', label: `دوره ها (${courses.length})`, icon: BookOpen },
+            { id: 'packages', label: `بسته ها (${packages.length})`, icon: Layers },
             { id: 'media', label: `کتابخانه رسانه (${mediaAssets.length})`, icon: ImageIcon },
             { id: 'articles', label: `مقالات (${articles.length})`, icon: FileText },
             { id: 'podcasts', label: `پادکست و ویدئو (${podcasts.length + videos.length})`, icon: Headphones },
@@ -374,6 +414,85 @@ function AdminPanelContent() {
                   </div>
                 ))}
             </div>
+          )}
+
+          {packagePendingCount > 0 && (
+            <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--primary)]/40 space-y-4">
+              <h2 className="font-extrabold text-base">بسته های ارسالی اساتید در انتظار تایید</h2>
+              {packages
+                .filter((p) => p.status === 'pending')
+                .map((p) => (
+                  <div key={p.id} className="p-4 rounded-xl bg-[var(--bg)] flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-bold text-sm">{p.title}</div>
+                      <div className="text-xs text-[var(--muted)]">
+                        استاد: {p.instructorName || 'نامشخص'} • {p.courseIds.length} دوره • {p.priceNum.toLocaleString('fa-IR')} تومان
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePublishPackage(p)}
+                        className="px-4 py-2 rounded-xl bg-[var(--success)] text-white text-xs font-bold"
+                      >
+                        تایید و انتشار
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRejectPackage(p)}
+                        className="px-3 py-2 rounded-xl border border-[var(--error)]/40 text-[var(--error)] text-xs font-bold"
+                      >
+                        رد و حذف
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: PACKAGES */}
+      {tab === 'packages' && (
+        <div className="space-y-3">
+          {packages.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">هنوز هیچ بسته‌ای ثبت نشده است.</p>
+          ) : (
+            packages.map((p) => (
+              <div key={p.id} className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-4 flex-wrap">
+                <div>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="font-bold text-[var(--primary)]">{p.type}</span>
+                    <span>• {p.courseIds.length} دوره</span>
+                    <span className={p.status === 'pending' ? 'text-[var(--warning)] font-bold' : 'text-[var(--success)] font-bold'}>
+                      • {p.status === 'pending' ? 'در انتظار تایید' : 'منتشرشده'}
+                    </span>
+                  </div>
+                  <div className="font-bold text-sm mt-0.5">{p.title}</div>
+                  <div className="text-xs text-[var(--muted)]">
+                    {p.instructorName} • {p.priceNum.toLocaleString('fa-IR')} تومان • {p.salesCount || 0} فروش
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {p.status === 'pending' && (
+                    <button
+                      type="button"
+                      onClick={() => handlePublishPackage(p)}
+                      className="px-3 py-2 rounded-xl bg-[var(--success)] text-white text-xs font-bold"
+                    >
+                      تایید
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRejectPackage(p)}
+                    className="p-2 rounded-xl border border-[var(--error)]/40 text-[var(--error)]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))
           )}
         </div>
       )}

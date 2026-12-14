@@ -669,5 +669,17 @@ export function createInitialDb() {
     // session only when a real student books and pays for a real slot.
     mentorProfiles: [],
     mentorSessions: [],
+
+    // Phase 16: Package Engine. A package bundles existing real courses at
+    // a combined price, with the same instructor-submit/admin-approve flow
+    // as a single course. Empty by default -- no seeded/fake bundles.
+    packages: [],
+    // Entitlement Engine: an additive, append-only audit log of every grant
+    // of course access and why it happened. This never replaces
+    // db.enrollments (still the source of truth every existing page reads)
+    // -- it exists so access can always be traced to a real source
+    // (direct purchase, package, corporate seat, admin grant), per the
+    // "Source همیشه قابل Audit باشد" requirement.
+    entitlements: [],
   };
 }

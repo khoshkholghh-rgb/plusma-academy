@@ -52,6 +52,11 @@ export function createDatabaseAdapter(dataDir) {
     parsed.mentorProfiles = parsed.mentorProfiles || [];
     parsed.mentorSessions = parsed.mentorSessions || [];
 
+    // Phase 16: Package Engine -- backfill for any db.json created before
+    // this phase.
+    parsed.packages = parsed.packages || [];
+    parsed.entitlements = parsed.entitlements || [];
+
     // Phase 9: the talent pool used to be a hardcoded list of 3 fake
     // candidates shown to real employers. It is now always computed live
     // from real opted-in users with real evidence (see

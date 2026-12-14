@@ -52,6 +52,29 @@ function saveDb() {
   dbAdapter.saveJson(db);
 }
 
+// Entitlement Engine (Phase 16): additive, append-only audit log of every
+// grant of course access and why it happened. This NEVER replaces
+// db.enrollments -- every existing page (LMS player, dashboard, bootstrap)
+// keeps reading db.enrollments exactly as before. This only adds a
+// traceable record of the source alongside it, so "why does this user have
+// access to this course" always has a real answer.
+function grantCourseEntitlements(userId, courseIds, source, sourceRef) {
+  if (!userId || !Array.isArray(courseIds) || courseIds.length === 0) return;
+  const existing = db.enrollments[userId] || [];
+  db.enrollments[userId] = Array.from(new Set([...existing, ...courseIds]));
+  const grantedAt = new Date().toISOString();
+  for (const courseId of courseIds) {
+    db.entitlements.push({
+      id: `ent-${Date.now()}-${courseId}`,
+      userId,
+      courseId,
+      source,
+      sourceRef,
+      grantedAt,
+    });
+  }
+}
+
 // Certificate verification (GET /api/certificates/verify/:code) is a public trust
 // feature -- a code must uniquely identify one certificate, or verifying it
 // can surface a different, unrelated person's name and course. The old
@@ -533,6 +556,126 @@ app.get('/api/instructor/courses', requireRole('instructor', 'admin'), (req, res
   res.json({ courses: mine });
 });
 
+// ==================== PACKAGE ENGINE (Phase 16) ====================
+// A package bundles existing real courses at a single combined price, with
+// the exact same instructor-submit / admin-approve flow as a single course
+// (see POST /api/courses above). No package is public until an admin
+// publishes it -- so there is never a half-built or unapproved bundle for
+// sale. Purchasing one reuses /api/payments/checkout + /api/payments/verify
+// unchanged (see packageId handling there): the resolved course list is
+// just a regular multi-course order with a packageId tag for display.
+function publicPackageView(pkg) {
+  const includedCourses = db.courses.filter((c) => pkg.courseIds.includes(c.id));
+  const individualTotal = includedCourses.reduce((s, c) => s + (Number(c.priceNum) || 0), 0);
+  return {
+    id: pkg.id,
+    title: pkg.title,
+    type: pkg.type,
+    description: pkg.description,
+    coverImg: pkg.coverImg,
+    instructorName: pkg.instructorName,
+    priceNum: pkg.priceNum,
+    individualTotal,
+    salesCount: pkg.salesCount || 0,
+    courses: includedCourses.map((c) => ({ id: c.id, title: c.title, priceNum: c.priceNum, bannerImg: c.bannerImg })),
+  };
+}
+
+app.get('/api/packages', (_req, res) => {
+  const packages = (db.packages || []).filter((p) => p.status === 'published').map(publicPackageView);
+  res.json({ packages });
+});
+
+app.get('/api/packages/:id', (req, res) => {
+  const pkg = (db.packages || []).find((p) => p.id === req.params.id);
+  if (!pkg || pkg.status !== 'published') {
+    const user = extractAuthUser(req);
+    if (!pkg || (user?.role !== 'admin' && user?.id !== pkg.ownerId)) {
+      return res.status(404).json({ error: 'بسته یافت نشد.' });
+    }
+  }
+  res.json({ package: publicPackageView(pkg) });
+});
+
+app.post('/api/packages', requireRole('instructor', 'admin'), (req, res) => {
+  const { title, type, description, coverImg, courseIds } = req.body || {};
+  if (!title?.trim() || !description?.trim()) {
+    return res.status(400).json({ error: 'عنوان و توضیح بسته الزامی است.' });
+  }
+  const validCourseIds = Array.isArray(courseIds)
+    ? courseIds.filter((id) => db.courses.some((c) => c.id === id && c.status === 'published'))
+    : [];
+  if (validCourseIds.length < 2) {
+    return res.status(400).json({ error: 'بسته باید حداقل شامل ۲ دوره منتشرشده باشد.' });
+  }
+  const priceNum = Math.max(0, Math.round(Number(req.body?.priceNum) || 0));
+  const validTypes = ['bundle', 'career', 'instructor', 'skill', 'corporate'];
+  const pkg = {
+    id: `pkg-${Date.now()}`,
+    title: title.trim(),
+    type: validTypes.includes(type) ? type : 'bundle',
+    description: description.trim(),
+    coverImg: coverImg || '',
+    courseIds: validCourseIds,
+    priceNum,
+    ownerId: req.user.id,
+    instructorName: req.user.name,
+    status: req.user.role === 'admin' && req.body?.status === 'published' ? 'published' : 'pending',
+    salesCount: 0,
+    createdAt: new Date().toISOString(),
+  };
+  db.packages.push(pkg);
+  saveDb();
+  res.status(201).json({ package: pkg });
+});
+
+app.get('/api/instructor/packages', requireRole('instructor', 'admin'), (req, res) => {
+  const mine = req.user.role === 'admin' ? db.packages : db.packages.filter((p) => p.ownerId === req.user.id);
+  res.json({ packages: mine });
+});
+
+app.patch('/api/packages/:id', requireRole('admin'), (req, res) => {
+  const idx = (db.packages || []).findIndex((p) => p.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'بسته یافت نشد.' });
+  const { status } = req.body || {};
+  if (status && ['published', 'pending'].includes(status)) {
+    db.packages[idx].status = status;
+  }
+  saveDb();
+  res.json({ package: db.packages[idx] });
+});
+
+app.delete('/api/packages/:id', requireRole('admin'), (req, res) => {
+  db.packages = (db.packages || []).filter((p) => p.id !== req.params.id);
+  saveDb();
+  res.json({ ok: true });
+});
+
+app.get('/api/me/packages', requireAuth, (req, res) => {
+  const ownedPackageIds = Array.from(
+    new Set(
+      (db.entitlements || [])
+        .filter((e) => e.userId === req.user.id && e.source === 'package')
+        .map((e) => e.sourceRef)
+    )
+  );
+  const myEnrolled = new Set(db.enrollments[req.user.id] || []);
+  const myProgress = db.progress[req.user.id] || {};
+  const packages = ownedPackageIds
+    .map((id) => (db.packages || []).find((p) => p.id === id))
+    .filter(Boolean)
+    .map((pkg) => {
+      const courses = db.courses
+        .filter((c) => pkg.courseIds.includes(c.id))
+        .map((c) => ({ id: c.id, title: c.title, progress: myEnrolled.has(c.id) ? myProgress[c.id] || 0 : 0 }));
+      const avgProgress = courses.length
+        ? Math.round(courses.reduce((s, c) => s + c.progress, 0) / courses.length)
+        : 0;
+      return { id: pkg.id, title: pkg.title, type: pkg.type, courses, avgProgress };
+    });
+  res.json({ packages });
+});
+
 // Media Upload (Admin or Instructor)
 app.post('/api/media/upload', requireRole('instructor', 'admin'), upload.single('file'), (req, res) => {
   if (!req.file) {
@@ -556,15 +699,35 @@ app.post('/api/media/upload', requireRole('instructor', 'admin'), upload.single(
 // Checkout & Payment Gateway Adapter
 app.post('/api/payments/checkout', async (req, res) => {
   try {
-    const { courseIds, couponCode, fullName, phone, mode } = req.body || {};
-    if (!Array.isArray(courseIds) || courseIds.length === 0) {
-      return res.status(400).json({ error: 'سبد دوره ها خالی است.' });
+    const { courseIds, packageId, couponCode, fullName, phone, mode } = req.body || {};
+
+    // Phase 16: a package checkout resolves to the exact same order/verify/
+    // enrollment path as a normal course checkout below -- it only
+    // overrides which courses and which price are used, so nothing about
+    // existing course-only checkouts changes.
+    let selected;
+    let chargeAmount;
+    let pkg = null;
+    if (packageId) {
+      pkg = (db.packages || []).find((p) => p.id === packageId && p.status === 'published');
+      if (!pkg) return res.status(404).json({ error: 'بسته یافت نشد یا هنوز منتشر نشده است.' });
+      selected = db.courses.filter((c) => pkg.courseIds.includes(c.id));
+      if (selected.length === 0) {
+        return res.status(400).json({ error: 'دوره معتبری در این بسته یافت نشد.' });
+      }
+      chargeAmount = Number(pkg.priceNum) || 0;
+    } else {
+      if (!Array.isArray(courseIds) || courseIds.length === 0) {
+        return res.status(400).json({ error: 'سبد دوره ها خالی است.' });
+      }
+      selected = db.courses.filter((c) => courseIds.includes(c.id));
+      if (selected.length === 0) {
+        return res.status(400).json({ error: 'دوره معتبری انتخاب نشده است.' });
+      }
+      chargeAmount = selected.reduce((s, c) => s + (Number(c.priceNum) || 0), 0);
     }
-    const selected = db.courses.filter((c) => courseIds.includes(c.id));
-    if (selected.length === 0) {
-      return res.status(400).json({ error: 'دوره معتبری انتخاب نشده است.' });
-    }
-    const subtotal = selected.reduce((s, c) => s + (Number(c.priceNum) || 0), 0);
+
+    const subtotal = chargeAmount;
     const pct = couponCode ? db.coupons[String(couponCode).trim().toUpperCase()] || 0 : 0;
     const totalAmount = Math.max(0, subtotal - Math.round((subtotal * pct) / 100));
     const orderId = `ORD-${Date.now()}`;
@@ -573,8 +736,12 @@ app.post('/api/payments/checkout', async (req, res) => {
     const gw = await createPaymentRequest({
       orderId,
       amountToman: totalAmount,
-      description: `ثبت نام ${selected.length} دوره در پلاسما آکادمی`,
+      description: pkg ? `خرید بسته «${pkg.title}» در پلاسما آکادمی` : `ثبت نام ${selected.length} دوره در پلاسما آکادمی`,
       mobile: phone,
+      // Phase 16: tag the gateway return URL so the dashboard's package
+      // branch (not the cart-coupled verifyGatewayCallback flow) handles
+      // the callback -- same precedent as the Phase 15 mentor-session tag.
+      returnPath: pkg ? `/dashboard?orderId=${orderId}&kind=package` : undefined,
     });
 
     const orderToken = crypto.randomBytes(24).toString('hex');
@@ -586,6 +753,7 @@ app.post('/api/payments/checkout', async (req, res) => {
       phone: String(phone || '').trim(),
       mode: mode || 'حضوری',
       courseIds: selected.map((c) => c.id),
+      packageId: pkg ? pkg.id : undefined,
       subtotal,
       discountPercent: pct,
       totalAmount,
@@ -686,14 +854,28 @@ app.post('/api/payments/verify', async (req, res) => {
       (order.courseIds || []).includes(c.id) ? { ...c, salesCount: (c.salesCount || 0) + 1 } : c
     );
 
+    if (order.packageId) {
+      db.packages = (db.packages || []).map((p) =>
+        p.id === order.packageId ? { ...p, salesCount: (p.salesCount || 0) + 1 } : p
+      );
+    }
+
     const targetUserId = order.userId || user?.id;
     if (targetUserId && order.courseIds) {
-      const existing = db.enrollments[targetUserId] || [];
-      db.enrollments[targetUserId] = Array.from(new Set([...existing, ...order.courseIds]));
+      grantCourseEntitlements(
+        targetUserId,
+        order.courseIds,
+        order.packageId ? 'package' : 'direct_purchase',
+        order.packageId || order.id
+      );
     }
     saveDb();
 
-    res.json({ verified: true, order: { id: order.id, status: order.status }, refId: result.refId });
+    res.json({
+      verified: true,
+      order: { id: order.id, status: order.status, packageId: order.packageId, courseIds: order.courseIds },
+      refId: result.refId,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message || 'خطا در تایید پرداخت' });
   }
@@ -1916,6 +2098,7 @@ app.get('/api/admin/overview', requireRole('admin'), (_req, res) => {
     jobApplications: db.jobApplications || [],
     talentRequests: db.talentRequests || [],
     generalRequests: db.generalRequests || [],
+    packages: db.packages || [],
     payment: getPaymentConfig(),
   });
 });
