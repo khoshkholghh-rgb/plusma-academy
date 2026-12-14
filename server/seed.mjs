@@ -491,5 +491,59 @@ export function createInitialDb() {
     jobApplications: [],
     talentRequests: [],
     generalRequests: [],
+
+    // ==================== Phase 1: Plusma Skill Graph ====================
+    // Real, minimal graph tied to the courses and job postings that already
+    // exist above. No placeholder/fake entries.
+    skills: [
+      { id: 's-itp', name: 'برنامه بازرسی و آزمون (ITP)', category: 'engineering' },
+      { id: 's-ncr', name: 'مدیریت عدم انطباق (NCR)', category: 'engineering' },
+      { id: 's-metre', name: 'متره و برآورد', category: 'engineering' },
+      { id: 's-boq', name: 'صورت وضعیت (BOQ)', category: 'engineering' },
+      { id: 's-wbs', name: 'ساختار شکست کار (WBS)', category: 'engineering' },
+      { id: 's-vat-tax', name: 'مالیات بر ارزش افزوده', category: 'finance' },
+      { id: 's-moadian', name: 'سامانه مودیان', category: 'finance' },
+      { id: 's-project-finance', name: 'مالی پروژه', category: 'finance' },
+      { id: 's-excel-advanced', name: 'اکسل پیشرفته (Index/Match)', category: 'general' },
+      { id: 's-icdl', name: 'مهارت های رایانه کار (ICDL)', category: 'general' },
+    ],
+
+    competencies: [
+      { id: 'c-quality-control', name: 'کنترل کیفیت ساختمان', dept: 'engineering', description: 'بازرسی مراحل اجرا و مدیریت عدم انطباق.', skillIds: ['s-itp', 's-ncr'] },
+      { id: 'c-cost-estimation', name: 'برآورد و متره', dept: 'engineering', description: 'متره، برآورد و تنظیم صورت وضعیت پروژه.', skillIds: ['s-metre', 's-boq'] },
+      { id: 'c-project-control', name: 'کنترل پروژه', dept: 'engineering', description: 'ساختار شکست کار و پایش پیشرفت پروژه.', skillIds: ['s-wbs', 's-boq'] },
+      { id: 'c-tax-compliance', name: 'انطباق مالیاتی', dept: 'finance', description: 'قوانین مالیاتی، ارزش افزوده و سامانه مودیان.', skillIds: ['s-vat-tax', 's-moadian'] },
+      { id: 'c-project-finance', name: 'مالی پروژه', dept: 'finance', description: 'مدیریت مالی قراردادها و صورت وضعیت.', skillIds: ['s-project-finance', 's-boq'] },
+      { id: 'c-digital-office', name: 'دفتر کار دیجیتال', dept: 'general', description: 'مهارت های رایانه ای و تحلیل داده با اکسل.', skillIds: ['s-excel-advanced', 's-icdl'] },
+    ],
+
+    // Job -> Competency nodes of the skill graph. Deliberately aligned with
+    // the real job postings in `jobs` above (job-qc-engineer, job-project-control,
+    // job-contractor-accountant) so Match Score / Skill Gap features in later
+    // phases have real data to work from.
+    careerRoles: [
+      { id: 'role-qc-engineer', slug: 'qc-engineer', title: 'کارشناس کنترل کیفیت ساختمان', dept: 'engineering', summary: 'بازرسی اجرای پروژه و تضمین کیفیت ساخت.', competencyIds: ['c-quality-control'], relatedJobIds: ['job-qc-engineer'] },
+      { id: 'role-project-control', slug: 'project-control', title: 'کارشناس کنترل پروژه', dept: 'engineering', summary: 'برنامه ریزی، برآورد و پایش پیشرفت پروژه.', competencyIds: ['c-project-control', 'c-cost-estimation'], relatedJobIds: ['job-project-control'] },
+      { id: 'role-contractor-accountant', slug: 'contractor-accountant', title: 'حسابدار پیمانکاری', dept: 'finance', summary: 'امور مالیاتی و مالی پیمانکاران و پروژه ها.', competencyIds: ['c-tax-compliance', 'c-project-finance'], relatedJobIds: ['job-contractor-accountant'] },
+    ],
+
+    // courseId -> skillIds the course actually builds.
+    courseSkills: {
+      'qc-building-pro': ['s-itp', 's-ncr'],
+      'metre-estimator': ['s-metre', 's-boq'],
+      'tax-0-100': ['s-vat-tax', 's-moadian'],
+      'project-finance-expert': ['s-project-finance', 's-boq'],
+      'excel-index-match': ['s-excel-advanced'],
+      'icdl-practical': ['s-icdl'],
+    },
+
+    // userId -> professional profile (created lazily on first /api/profile/me call;
+    // empty by default, no fake accounts/sample profiles here).
+    professionalProfiles: {},
+
+    // Assessment Center data contract (Phase 2 UI not activated yet; see
+    // docs/ACADEMY_IMPLEMENTATION_ROADMAP.md Phase 2 and schema.sql comment).
+    assessments: [],
+    assessmentResults: [],
   };
 }
