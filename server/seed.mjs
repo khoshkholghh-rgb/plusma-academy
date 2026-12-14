@@ -568,10 +568,94 @@ export function createInitialDb() {
     // empty by default, no fake accounts/sample profiles here).
     professionalProfiles: {},
 
-    // Assessment Center data contract (Phase 2 UI not activated yet; see
-    // docs/ACADEMY_IMPLEMENTATION_ROADMAP.md Phase 2 and schema.sql comment).
-    assessments: [],
-    assessmentResults: [],
+    // Phase 8: Assessment Center. Real standalone skill assessments
+    // (independent of any course) that feed the same evidence-based Skill
+    // Graph as course completion (getDerivedSkills in server.mjs) -- a
+    // passed assessment is real evidence, never a fabricated level.
+    assessments: [
+      {
+        id: 'a-metre-estimator-basics',
+        title: 'ارزیابی مهارت متره، برآورد و صورت وضعیت (سطح پایه)',
+        type: 'مهارتی',
+        dept: 'engineering',
+        durationMin: 10,
+        skillIds: ['s-metre', 's-boq'],
+        questions: [
+          {
+            id: 'q1',
+            text: 'آیتم ستاره‌دار (⋆) در فهرست بها به چه معناست؟',
+            options: ['آیتمی با تخفیف ویژه', 'آیتم رایگان', 'قیمتی که در فهرست بها موجود نیست و باید آنالیز قیمت جدید تهیه و به کارفرما ارائه شود', 'آیتم منسوخ‌شده'],
+            correctIndex: 2,
+          },
+          {
+            id: 'q2',
+            text: 'واحد اندازه‌گیری متداول آرماتور در متره ساختمان چیست؟',
+            options: ['متر طول', 'کیلوگرم', 'مترمربع', 'تن'],
+            correctIndex: 1,
+          },
+          {
+            id: 'q3',
+            text: 'صورت وضعیت موقت چه چیزی را نشان می‌دهد؟',
+            options: ['گزارش کیفیت اجرای کار', 'پیشرفت فیزیکی و مالی پیمانکار تا یک تاریخ مشخص برای دریافت مطالبات دوره‌ای', 'لیست تجهیزات کارگاه', 'صورت نهایی تسویه حساب قرارداد'],
+            correctIndex: 1,
+          },
+          {
+            id: 'q4',
+            text: 'در متره ساختمان، حجم بتن پی معمولاً بر چه اساسی محاسبه می‌شود؟',
+            options: ['وزن میلگرد مصرفی', 'تعداد ستون‌ها', 'طول × عرض × ارتفاع پی طبق نقشه اجرایی', 'مساحت کل ساختمان'],
+            correctIndex: 2,
+          },
+          {
+            id: 'q5',
+            text: 'تفاوت اصلی «فهرست بها» و «برآورد هزینه» چیست؟',
+            options: ['هیچ تفاوتی ندارند', 'فهرست بها فقط برای پروژه‌های دولتی است و برآورد فقط برای خصوصی', 'برآورد هزینه قبل از متره تهیه می‌شود و فهرست بها بعد از آن', 'فهرست بها قیمت واحد هر آیتم کار را مشخص می‌کند؛ برآورد هزینه حاصل‌ضرب مقادیر متره‌شده در همان قیمت‌هاست'],
+            correctIndex: 3,
+          },
+        ],
+      },
+      {
+        id: 'a-excel-advanced-basics',
+        title: 'ارزیابی مهارت اکسل پیشرفته (Index/Match)',
+        type: 'مهارتی',
+        dept: 'general',
+        durationMin: 10,
+        skillIds: ['s-excel-advanced'],
+        questions: [
+          {
+            id: 'q1',
+            text: 'فرمول INDEX/MATCH نسبت به VLOOKUP چه مزیتی دارد؟',
+            options: ['سریع‌تر از هر فرمول دیگری در اکسل است', 'می‌تواند به چپ جستجو کند و به تغییر ترتیب ستون‌ها حساس نیست', 'فقط در اکسل آنلاین کار می‌کند', 'نیازی به نام‌گذاری محدوده ندارد'],
+            correctIndex: 1,
+          },
+          {
+            id: 'q2',
+            text: 'در فرمول MATCH(lookup_value, lookup_array, 0)، عدد ۰ چه معنایی دارد؟',
+            options: ['جستجوی تقریبی رو به بالا', 'نادیده گرفتن سلول‌های خالی', 'جستجوی دقیق (Exact Match)', 'جستجوی تقریبی رو به پایین'],
+            correctIndex: 2,
+          },
+          {
+            id: 'q3',
+            text: 'برای قفل کردن یک سلول هنگام کپی فرمول (مرجع مطلق) از چه نمادی استفاده می‌شود؟',
+            options: ['# (مثل #A1)', '& (مثل &A1)', '$ (مثل $A$1)', '@ (مثل @A1)'],
+            correctIndex: 2,
+          },
+          {
+            id: 'q4',
+            text: 'تابع IFERROR در اکسل چه کاربردی دارد؟',
+            options: ['فقط خطاهای املایی را تصحیح می‌کند', 'فایل اکسل را رمزگذاری می‌کند', 'ستون‌های خطادار را حذف می‌کند', 'اگر فرمول خطا بدهد، مقدار جایگزین مشخص‌شده را نمایش می‌دهد'],
+            correctIndex: 3,
+          },
+          {
+            id: 'q5',
+            text: 'جدول Pivot Table در اکسل عمدتاً برای چه کاری استفاده می‌شود؟',
+            options: ['طراحی گرافیکی صفحات', 'خلاصه‌سازی و تحلیل سریع حجم زیادی از داده بدون نوشتن فرمول', 'ارسال ایمیل گروهی', 'رمزگذاری فایل'],
+            correctIndex: 1,
+          },
+        ],
+      },
+    ],
+    // userId -> { [assessmentId]: { score, total, passed, submittedAt } }
+    assessmentResults: {},
 
     // Phase 5: per-course community Q&A -- empty by default, no seeded/fake posts.
     courseQuestions: [],

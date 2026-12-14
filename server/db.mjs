@@ -38,8 +38,11 @@ export function createDatabaseAdapter(dataDir) {
     );
     parsed.courseSkills = parsed.courseSkills || seed.courseSkills;
     parsed.professionalProfiles = parsed.professionalProfiles || {};
-    parsed.assessments = parsed.assessments || [];
-    parsed.assessmentResults = parsed.assessmentResults || [];
+    // Phase 8: Assessment Center -- backfill real assessment definitions for
+    // any db.json created before this phase; never overwrite real results.
+    parsed.assessments = parsed.assessments?.length ? parsed.assessments : seed.assessments;
+    parsed.assessmentResults =
+      !parsed.assessmentResults || Array.isArray(parsed.assessmentResults) ? {} : parsed.assessmentResults;
     // Phase 5: per-course community Q&A (no fake/seeded questions).
     parsed.courseQuestions = parsed.courseQuestions || [];
     // Phase 6: Corporate Academy -- userId -> [{courseId, assignedBy, assignedAt}].

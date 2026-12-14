@@ -188,9 +188,9 @@ CREATE TABLE IF NOT EXISTS professional_profiles (
 );
 ALTER TABLE IF EXISTS professional_profiles ADD COLUMN IF NOT EXISTS portfolio_items JSONB NOT NULL DEFAULT '[]'::jsonb;
 
--- Assessment model (schema-ready for Phase 2+; not exposed in production
--- navigation yet per the "no feature without a real backend shown as
--- active" rule -- the table exists so the contract is stable now).
+-- Assessment Center (Phase 8): real standalone skill assessments, independent
+-- of any course, whose passed results feed the same evidence-based Skill
+-- Graph as course completion (see getDerivedSkills in server.mjs).
 CREATE TABLE IF NOT EXISTS assessments (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -207,8 +207,10 @@ CREATE TABLE IF NOT EXISTS assessment_results (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   assessment_id TEXT NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
   score INT NOT NULL,
-  answers JSONB NOT NULL DEFAULT '{}'::jsonb,
-  taken_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  total INT NOT NULL,
+  passed BOOLEAN NOT NULL DEFAULT FALSE,
+  submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (user_id, assessment_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_course_skills_course ON course_skills(course_id);
