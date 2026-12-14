@@ -892,17 +892,19 @@ function getRoleRequiredSkills(role) {
 }
 
 // Public: every career role with a match score (null if not logged in / no evidence yet).
+function computeRoleMatchPct(role, derived) {
+  const required = getRoleRequiredSkills(role);
+  if (!derived || required.length === 0) return { matchPct: null, required };
+  const met = required.filter((r) => (derived[r.skillId] || 0) >= r.required).length;
+  return { matchPct: Math.round((met / required.length) * 100), required };
+}
+
 app.get('/api/career/explore', (req, res) => {
   const user = extractAuthUser(req);
   const derived = user ? Object.fromEntries(getDerivedSkills(user.id).map((s) => [s.skillId, s.level])) : null;
 
   const roles = (db.careerRoles || []).map((role) => {
-    const required = getRoleRequiredSkills(role);
-    let matchPct = null;
-    if (derived && required.length > 0) {
-      const met = required.filter((r) => (derived[r.skillId] || 0) >= r.required).length;
-      matchPct = Math.round((met / required.length) * 100);
-    }
+    const { matchPct, required } = computeRoleMatchPct(role, derived);
     return {
       id: role.id,
       slug: role.slug,
@@ -955,6 +957,22 @@ app.get('/api/career/skill-gap/:roleId', requireAuth, (req, res) => {
       items: planItems,
     },
   });
+});
+
+// ==================== Phase 4: Evidence-based Job Matching ====================
+// Job applications are anonymous/guest submissions (name+phone, no account),
+// so there is no real evidence signal to show employers/ATS yet -- this stays
+// student-facing only, using the real careerRole <-> job linkage from Phase 1.
+app.get('/api/jobs/:id/evidence-match', requireAuth, (req, res) => {
+  const job = (db.jobs || []).find((j) => j.id === req.params.id);
+  if (!job) return res.status(404).json({ error: 'فرصت شغلی یافت نشد.' });
+
+  const role = (db.careerRoles || []).find((r) => (r.relatedJobIds || []).includes(job.id));
+  if (!role) return res.json({ matchPct: null, basis: 'none' });
+
+  const derived = Object.fromEntries(getDerivedSkills(req.user.id).map((s) => [s.skillId, s.level]));
+  const { matchPct } = computeRoleMatchPct(role, derived);
+  res.json({ matchPct, basis: 'career-role', roleId: role.id, roleTitle: role.title });
 });
 
 // Student Progress
