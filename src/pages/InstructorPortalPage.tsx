@@ -15,7 +15,7 @@ import {
   Users,
   Video,
 } from 'lucide-react';
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
 import { Reveal, Tilt3DCard } from '../components/MotionPrimitives';
@@ -441,10 +441,150 @@ function InstructorPortalContent() {
         </div>
       )}
 
+      <LessonVideoManager />
       <EarningsSection />
       <MentorProfileSection />
       <PackageSubmitSection />
     </div>
+  );
+}
+
+// Phase 19: real per-lesson video upload, scoped to courses this instructor
+// actually owns (GET /api/instructor/courses already filters by ownerId for
+// a non-admin). The warning banner is deliberate and literal: there is no
+// real DRM behind this, only an access-checked, short-lived streaming link
+// -- the admin/instructor-facing copy says exactly that so no one oversells
+// the protection to a buyer.
+function LessonVideoManager() {
+  const { user } = useAcademy();
+  const [myCourses, setMyCourses] = useState<Course[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyKey, setBusyKey] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const loadCourses = useCallback(async () => {
+    try {
+      // GET /api/instructor/courses also returns every OTHER published
+      // course (so an instructor can see the live catalog context) -- the
+      // upload/delete routes correctly reject a course this user doesn't
+      // own, but showing an upload button for someone else's course would
+      // be a confusing dead end. Only admin manages every course here.
+      const res = await apiFetch<{ courses: Course[] }>('/api/instructor/courses');
+      const mine = res.courses.filter((c) => user?.role === 'admin' || c.ownerId === user?.id);
+      setMyCourses(mine);
+    } catch {
+      // ignore -- section simply stays empty
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadCourses();
+  }, [loadCourses]);
+
+  const handleUpload = async (courseId: string, lessonKey: string, file: File) => {
+    setBusyKey(`${courseId}:${lessonKey}`);
+    setMsg('');
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      await apiFetch(`/api/instructor/courses/${courseId}/lessons/${lessonKey}/video`, {
+        method: 'POST',
+        body: form,
+      });
+      setMsg('ویدیوی درس با موفقیت بارگذاری شد.');
+      await loadCourses();
+    } catch (err) {
+      setMsg((err as Error).message || 'خطا در بارگذاری ویدیو.');
+    } finally {
+      setBusyKey('');
+    }
+  };
+
+  const handleDelete = async (courseId: string, lessonKey: string) => {
+    setBusyKey(`${courseId}:${lessonKey}`);
+    try {
+      await apiFetch(`/api/instructor/courses/${courseId}/lessons/${lessonKey}/video`, { method: 'DELETE' });
+      await loadCourses();
+    } finally {
+      setBusyKey('');
+    }
+  };
+
+  if (loading || myCourses.length === 0) return null;
+
+  return (
+    <Reveal>
+      <div className="p-6 sm:p-8 rounded-3xl bg-[var(--card)] border border-[var(--border)] space-y-5">
+        <div className="flex items-center gap-2">
+          <Video className="w-5 h-5 text-[var(--primary)]" />
+          <h2 className="font-extrabold text-lg">مدیریت ویدیوی درس ها</h2>
+        </div>
+        <p className="text-xs text-[var(--muted)] leading-relaxed">
+          برای هر سرفصل یک ویدیوی واقعی بارگذاری کنید. پخش فقط برای دانشجوی واقعا ثبت نام شده از طریق لینک موقت و امن
+          انجام می شود، نه لینک عمومی دائمی. توجه: این DRM کامل نیست — فقط از لینک دهی عمومی و دانلود مستقیم جلوگیری
+          می کند و در برابر فیلمبرداری از صفحه محافظتی ایجاد نمی کند.
+        </p>
+        {msg && <div className="text-xs font-bold text-[var(--primary)]">{msg}</div>}
+        <div className="space-y-4">
+          {myCourses.map((course) => (
+            <div key={course.id} className="p-4 rounded-2xl bg-[var(--bg)] border border-[var(--border)] space-y-3">
+              <div className="text-sm font-extrabold">{course.title}</div>
+              {course.syllabus.map((ch, ci) => (
+                <div key={ch.title} className="space-y-1.5">
+                  <div className="text-xs font-bold text-[var(--primary)]">{ch.title}</div>
+                  {ch.topics.map((topic, ti) => {
+                    const key = `${ci}-${ti}`;
+                    const has = Boolean(course.lessonVideos?.[key]);
+                    const busy = busyKey === `${course.id}:${key}`;
+                    return (
+                      <div
+                        key={key}
+                        className="flex flex-wrap items-center justify-between gap-2 text-xs p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)]"
+                      >
+                        <span className="flex-1 min-w-[140px]">{topic}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                            has ? 'bg-[var(--success)]/15 text-[var(--success)]' : 'bg-[var(--warning)]/15 text-[var(--warning)]'
+                          }`}
+                        >
+                          {has ? 'ویدیو موجود' : 'بدون ویدیو'}
+                        </span>
+                        <label className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] font-bold cursor-pointer">
+                          {busy ? '...' : has ? 'جایگزینی' : 'بارگذاری'}
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,video/quicktime,.mov,.m4v"
+                            className="hidden"
+                            disabled={busy}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUpload(course.id, key, file);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        {has && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleDelete(course.id, key)}
+                            className="px-2.5 py-1.5 rounded-lg text-[var(--error)] font-bold"
+                          >
+                            حذف
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Reveal>
   );
 }
 

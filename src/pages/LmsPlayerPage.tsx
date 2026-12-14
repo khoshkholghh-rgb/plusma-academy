@@ -1,4 +1,4 @@
-import { Award, Clock, PlayCircle, Printer, ShieldCheck } from 'lucide-react';
+import { Award, Clock, Lock, PlayCircle, Printer, ShieldCheck } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -31,6 +31,16 @@ export function LmsPlayerPage() {
   } | null>(null);
   const [qrUrl, setQrUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Phase 19: real, access-controlled lesson video. accessError is set when
+  // the server's hasLmsAccess check rejects us (not actually enrolled) --
+  // in that case we show nothing else, not even the syllabus. lessonsWithVideo
+  // lists only the lesson keys that actually have a real uploaded video, so
+  // a lesson with none shows an honest "not uploaded yet" message instead
+  // of a broken or fake player.
+  const [accessError, setAccessError] = useState('');
+  const [lessonsWithVideo, setLessonsWithVideo] = useState<Set<string>>(new Set());
+  const [videoSrc, setVideoSrc] = useState('');
+  const [videoLoading, setVideoLoading] = useState(false);
 
   usePageMeta({
     title: course ? `محیط یادگیری: ${course.title} | پلاسما آکادمی` : 'محیط یادگیری | پلاسما آکادمی',
@@ -47,14 +57,42 @@ export function LmsPlayerPage() {
       completedLessons: string[];
       questions: QuizQuestion[];
       quizResult: { score: number; passed: boolean } | null;
+      lessonVideoLessons: string[];
     }>(`/api/lms/courses/${course.id}`)
       .then((res) => {
         setCompletedLessons(res.completedLessons || []);
         setQuestions(res.questions || []);
+        setLessonsWithVideo(new Set(res.lessonVideoLessons || []));
         if (res.quizResult) setQuizResult(res.quizResult);
       })
-      .catch(() => {});
+      .catch((err: Error & { status?: number }) => {
+        if (err.status === 401 || err.status === 403) {
+          setAccessError(err.message || 'برای دسترسی به این دوره باید ابتدا ثبت نام یا خرید را تکمیل کنید.');
+        }
+      });
   }, [course]);
+
+  // Fetch a fresh short-lived streaming token whenever the active lesson
+  // (identified by its "<chapterIndex>-<topicIndex>" key) changes and that
+  // lesson actually has a real uploaded video -- see lessonsWithVideo above.
+  useEffect(() => {
+    if (!course || accessError) return;
+    const activeKey = course.syllabus
+      .flatMap((ch, ci) => ch.topics.map((t, ti) => ({ key: `${ci}-${ti}`, title: t })))
+      .find((t) => t.title === activeLesson)?.key;
+    if (!activeKey || !lessonsWithVideo.has(activeKey)) {
+      setVideoSrc('');
+      return;
+    }
+    setVideoLoading(true);
+    setVideoSrc('');
+    apiFetch<{ token: string }>(`/api/lms/courses/${course.id}/lessons/${activeKey}/video-token`)
+      .then((res) => {
+        setVideoSrc(`/api/stream/lesson-video?token=${encodeURIComponent(res.token)}`);
+      })
+      .catch(() => setVideoSrc(''))
+      .finally(() => setVideoLoading(false));
+  }, [course, activeLesson, lessonsWithVideo, accessError]);
 
   useEffect(() => {
     if (quizResult?.passed || questions.length === 0) return;
@@ -83,6 +121,24 @@ export function LmsPlayerPage() {
     );
   }
 
+  if (accessError) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
+        <div className="w-14 h-14 rounded-2xl bg-[var(--error)]/10 text-[var(--error)] flex items-center justify-center mx-auto">
+          <Lock className="w-6 h-6" />
+        </div>
+        <h1 className="text-2xl font-extrabold">دسترسی به این محیط یادگیری ندارید</h1>
+        <p className="text-sm text-[var(--muted)]">{accessError}</p>
+        <Link
+          to={`/courses/${course.id}`}
+          className="inline-block px-5 py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold"
+        >
+          مشاهده و خرید دوره
+        </Link>
+      </div>
+    );
+  }
+
   const allTopics = course.syllabus.flatMap((ch, ci) =>
     ch.topics.map((t, ti) => ({ key: `${ci}-${ti}`, title: t, chapter: ch.title }))
   );
@@ -94,7 +150,14 @@ export function LmsPlayerPage() {
         body: JSON.stringify({ lessonKey: key }),
       });
       setCompletedLessons(res.completedLessons);
-    } catch {
+    } catch (err) {
+      // Access lost mid-session (e.g. a refund) -- surface the real gate
+      // instead of optimistically pretending the lesson was marked complete.
+      const status = (err as Error & { status?: number }).status;
+      if (status === 401 || status === 403) {
+        setAccessError((err as Error).message || 'دسترسی شما به این دوره لغو شده است.');
+        return;
+      }
       setCompletedLessons((prev) => Array.from(new Set([...prev, key])));
     }
   };
@@ -111,6 +174,11 @@ export function LmsPlayerPage() {
         body: JSON.stringify({ answers, studentName }),
       });
       setQuizResult(res);
+    } catch (err) {
+      const status = (err as Error & { status?: number }).status;
+      if (status === 401 || status === 403) {
+        setAccessError((err as Error).message || 'دسترسی شما به این دوره لغو شده است.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -193,13 +261,36 @@ export function LmsPlayerPage() {
             </div>
             <h2 className="text-xl font-extrabold">{activeLesson || course.title}</h2>
             <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">{course.desc}</p>
-            <div className="rounded-2xl overflow-hidden bg-[var(--navy)] text-white p-6 flex items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="text-xs text-[var(--primary)] font-bold">محتوای آموزشی و فایل تمرین</div>
-                <div className="text-sm font-bold">{activeLesson}</div>
+
+            {videoLoading && (
+              <div className="rounded-2xl bg-[var(--navy)] text-white p-10 text-center text-xs text-slate-300">
+                در حال آماده سازی ویدیو...
               </div>
-              <span className="text-xs px-3 py-1.5 rounded-lg bg-white/10">{course.duration}</span>
-            </div>
+            )}
+
+            {!videoLoading && videoSrc && (
+              <video
+                key={videoSrc}
+                src={videoSrc}
+                controls
+                controlsList="nodownload"
+                disablePictureInPicture
+                onContextMenu={(e) => e.preventDefault()}
+                className="w-full rounded-2xl bg-black max-h-[480px]"
+              />
+            )}
+
+            {!videoLoading && !videoSrc && (
+              <div className="rounded-2xl overflow-hidden bg-[var(--navy)] text-white p-6 flex items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-xs text-[var(--primary)] font-bold">
+                    ویدیوی این درس هنوز توسط مدرس بارگذاری نشده است
+                  </div>
+                  <div className="text-sm font-bold">{activeLesson}</div>
+                </div>
+                <span className="text-xs px-3 py-1.5 rounded-lg bg-white/10">{course.duration}</span>
+              </div>
+            )}
           </div>
 
           {/* Server-Graded Timed Assessment */}
