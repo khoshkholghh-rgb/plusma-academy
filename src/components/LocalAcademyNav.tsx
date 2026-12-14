@@ -46,6 +46,7 @@ const NAV_CATEGORIES = [
     id: 'career',
     label: 'بازار کار و سازمان',
     items: [
+      { to: '/copilot', label: 'دستیار مسیر شغلی' },
       { to: '/jobs', label: 'فرصت‌های شغلی' },
       { to: '/employers', label: 'پنل کارفرمایان' },
       { to: '/corporate', label: 'آموزش سازمانی' },
