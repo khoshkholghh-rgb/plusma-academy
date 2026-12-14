@@ -23,6 +23,9 @@ const SearchPage = lazy(() => import('./pages/SearchPage').then((m) => ({ defaul
 const AssessmentCenterPage = lazy(() =>
   import('./pages/AssessmentCenterPage').then((m) => ({ default: m.AssessmentCenterPage }))
 );
+const CareerCopilotPage = lazy(() =>
+  import('./pages/CareerCopilotPage').then((m) => ({ default: m.CareerCopilotPage }))
+);
 const InstructorsPage = lazy(() => import('./pages/InstructorsPage').then((m) => ({ default: m.InstructorsPage })));
 const InstructorPortalPage = lazy(() => import('./pages/InstructorPortalPage').then((m) => ({ default: m.InstructorPortalPage })));
 const CorporatePage = lazy(() => import('./pages/CorporatePage').then((m) => ({ default: m.CorporatePage })));
@@ -140,6 +143,7 @@ function AcademyShell() {
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/assessments" element={<AssessmentCenterPage />} />
+              <Route path="/copilot" element={<CareerCopilotPage />} />
               <Route path="/instructors" element={<InstructorsPage />} />
               <Route path="/instructor-portal" element={<InstructorPortalPage />} />
               <Route path="/corporate" element={<CorporatePage />} />

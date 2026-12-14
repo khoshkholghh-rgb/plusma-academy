@@ -239,6 +239,7 @@ export const GLOBAL_NAV_LINKS = [
 export const LOCAL_NAV_LINKS = [
   { id: 'home', label: 'خانه', to: '/' },
   { id: 'courses', label: 'دوره ها', to: '/courses' },
+  { id: 'copilot', label: 'دستیار مسیر شغلی', to: '/copilot' },
   { id: 'jobs', label: 'فرصت های شغلی', to: '/jobs' },
   { id: 'employers', label: 'کارفرمایان', to: '/employers' },
   { id: 'paths', label: 'مسیر یادگیری', to: '/paths' },

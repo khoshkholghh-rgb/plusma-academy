@@ -247,6 +247,9 @@ export function DashboardPage() {
           <p className="text-sm text-slate-300">پیگیری پیشرفت واقعی دوره ها، رزومه حرفه ای، تحلیل شکاف مهارتی و درخواست های شغلی.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to="/copilot" className="px-4 py-2.5 rounded-xl bg-[var(--gold)] text-[var(--navy)] text-xs font-bold">
+            دستیار مسیر شغلی
+          </Link>
           <Link to="/courses" className="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
             کاتالوگ دوره ها
           </Link>

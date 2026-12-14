@@ -1042,10 +1042,10 @@ app.get('/api/career/skill-gap/:roleId', requireAuth, (req, res) => {
 // 2) if that yields nothing (no career-role signal, or already fully
 //    matched), real courses in the same department as a course the user
 //    has actually completed.
-app.get('/api/recommendations/courses', requireAuth, (req, res) => {
-  const derivedSkills = getDerivedSkills(req.user.id);
+function getCourseRecommendations(userId) {
+  const derivedSkills = getDerivedSkills(userId);
   const derived = Object.fromEntries(derivedSkills.map((s) => [s.skillId, s.level]));
-  const enrolledIds = new Set(db.enrollments?.[req.user.id] || []);
+  const enrolledIds = new Set(db.enrollments?.[userId] || []);
   const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
 
   // With zero real evidence, every role would score 0% and the "best match"
@@ -1079,17 +1079,18 @@ app.get('/api/recommendations/courses', requireAuth, (req, res) => {
       items.push({
         courseId,
         title: course.title,
+        skillsCovered: covered,
         reason: `پوشش شکاف مهارتی مسیر «${bestRole.title}»: ${covered.map((sid) => skillsById[sid]?.name).filter(Boolean).join('، ')}`,
       });
     });
     if (items.length > 0) {
-      return res.json({ basis: 'career-gap', roleId: bestRole.id, roleTitle: bestRole.title, items: items.slice(0, 3) });
+      return { basis: 'career-gap', roleId: bestRole.id, roleTitle: bestRole.title, items: items.slice(0, 3) };
     }
   }
 
   // Fallback: real courses in the same department as a course the user
   // actually completed, that they are not already enrolled in.
-  const progress = db.progress?.[req.user.id] || {};
+  const progress = db.progress?.[userId] || {};
   const completedDepts = new Set(
     Object.entries(progress)
       .filter(([, pct]) => Number(pct) >= 100)
@@ -1099,9 +1100,91 @@ app.get('/api/recommendations/courses', requireAuth, (req, res) => {
   const items = db.courses
     .filter((c) => c.status !== 'pending' && completedDepts.has(c.dept) && !enrolledIds.has(c.id))
     .slice(0, 3)
-    .map((c) => ({ courseId: c.id, title: c.title, reason: `در همان حوزه یکی از دوره‌های تکمیل‌شده شما (${c.deptLabel})` }));
+    .map((c) => ({
+      courseId: c.id,
+      title: c.title,
+      skillsCovered: [],
+      reason: `در همان حوزه یکی از دوره‌های تکمیل‌شده شما (${c.deptLabel})`,
+    }));
 
-  res.json({ basis: items.length > 0 ? 'completed-department' : 'none', items });
+  return { basis: items.length > 0 ? 'completed-department' : 'none', items };
+}
+
+app.get('/api/recommendations/courses', requireAuth, (req, res) => {
+  const { items, ...rest } = getCourseRecommendations(req.user.id);
+  res.json({ ...rest, items: items.map(({ skillsCovered: _skillsCovered, ...i }) => i) });
+});
+
+// Real best-matching career role for the user, with no fabricated tie-break:
+// requires at least one real derived skill. Unlike getCourseRecommendations,
+// a 100% match is a valid (and good) result here, not excluded.
+function getNearestRoleInfo(userId) {
+  const derivedSkills = getDerivedSkills(userId);
+  if (derivedSkills.length === 0) return null;
+  const derived = Object.fromEntries(derivedSkills.map((s) => [s.skillId, s.level]));
+
+  let bestRole = null;
+  let bestMatchPct = -1;
+  (db.careerRoles || []).forEach((role) => {
+    const { matchPct } = computeRoleMatchPct(role, derived);
+    if (matchPct !== null && matchPct > bestMatchPct) {
+      bestMatchPct = matchPct;
+      bestRole = role;
+    }
+  });
+  if (!bestRole) return null;
+
+  const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
+  const required = getRoleRequiredSkills(bestRole);
+  const topGaps = required
+    .map((r) => ({
+      skillId: r.skillId,
+      name: skillsById[r.skillId]?.name || r.skillId,
+      current: derived[r.skillId] || 0,
+      gap: Math.max(0, Math.round((r.required - (derived[r.skillId] || 0)) * 10) / 10),
+    }))
+    .filter((g) => g.gap > 0)
+    .sort((a, b) => b.gap - a.gap)
+    .slice(0, 3);
+
+  return { roleId: bestRole.id, roleTitle: bestRole.title, matchPct: bestMatchPct, topGaps };
+}
+
+// ==================== Phase 11: Career Copilot ====================
+// A single real-data summary screen -- every field here is read straight
+// from evidence already computed elsewhere (Skill Graph, Career Explorer,
+// Phase 10 recommendations, Assessment Center); nothing new is fabricated,
+// this route only assembles it into one coherent view.
+app.get('/api/copilot/summary', requireAuth, (req, res) => {
+  const derivedSkills = getDerivedSkills(req.user.id);
+  const badges = getEarnedBadges(derivedSkills);
+  const nearestRole = getNearestRoleInfo(req.user.id);
+  const { items: recommendedCoursesRaw } = getCourseRecommendations(req.user.id);
+  const recommendedCourses = recommendedCoursesRaw.map(({ skillsCovered: _skillsCovered, ...c }) => c);
+
+  let recommendedAssessment = null;
+  const takenAssessmentIds = new Set(Object.keys(db.assessmentResults?.[req.user.id] || {}));
+  const gapSkillIds = new Set((nearestRole?.topGaps || []).map((g) => g.skillId));
+  const candidates = (db.assessments || []).filter((a) => !takenAssessmentIds.has(a.id));
+  const gapMatch = candidates.find((a) => a.skillIds.some((sid) => gapSkillIds.has(sid)));
+  const chosen = gapMatch || candidates[0] || null;
+  if (chosen) {
+    recommendedAssessment = {
+      id: chosen.id,
+      title: chosen.title,
+      reason: gapMatch
+        ? `مرتبط با شکاف مهارتی مسیر «${nearestRole.roleTitle}»`
+        : 'هنوز در هیچ آزمون مهارتی شرکت نکرده‌اید',
+    };
+  }
+
+  res.json({
+    derivedSkillCount: derivedSkills.length,
+    badgeCount: badges.length,
+    nearestRole,
+    recommendedCourses,
+    recommendedAssessment,
+  });
 });
 
 // ==================== Phase 4: Evidence-based Job Matching ====================
