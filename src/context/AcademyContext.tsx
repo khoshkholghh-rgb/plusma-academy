@@ -75,6 +75,8 @@ interface AcademyContextValue {
   addCourse: (course: Course) => Promise<void>;
   updateCourseStatus: (id: string, status: 'published' | 'pending') => Promise<void>;
   deleteCourse: (id: string) => Promise<void>;
+  submitCourseForReview: (id: string) => Promise<void>;
+  reviewCourse: (id: string, decision: 'approve' | 'reject', reason?: string) => Promise<void>;
   podcasts: PodcastEpisode[];
   addPodcast: (ep: PodcastEpisode) => Promise<void>;
   deletePodcast: (id: string) => Promise<void>;
@@ -424,6 +426,21 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     setCourses((prev) => prev.filter((c) => c.id !== id));
   };
 
+  const submitCourseForReview = async (id: string) => {
+    const res = await apiFetch<{ course: Course }>(`/api/instructor/courses/${id}/submit-for-review`, {
+      method: 'POST',
+    });
+    setCourses((prev) => prev.map((c) => (c.id === id ? res.course : c)));
+  };
+
+  const reviewCourse = async (id: string, decision: 'approve' | 'reject', reason?: string) => {
+    const res = await apiFetch<{ course: Course }>(`/api/admin/courses/${id}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ decision, reason }),
+    });
+    setCourses((prev) => prev.map((c) => (c.id === id ? res.course : c)));
+  };
+
   const addPodcast = async (ep: PodcastEpisode) => {
     const res = await apiFetch<{ podcast: PodcastEpisode }>('/api/podcasts', {
       method: 'POST',
@@ -703,6 +720,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         addCourse,
         updateCourseStatus,
         deleteCourse,
+        submitCourseForReview,
+        reviewCourse,
         podcasts,
         addPodcast,
         deletePodcast,

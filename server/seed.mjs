@@ -6,7 +6,7 @@ export function createInitialDb() {
   const instPass = process.env.ACADEMY_INSTRUCTOR_PASSWORD || (isProd ? '' : 'PlusmaInst@1405');
   const stdPass = process.env.ACADEMY_STUDENT_PASSWORD || (isProd ? '' : 'PlusmaStd@1405');
 
-  return {
+  const db = {
     users: [
       {
         id: 'u-admin',
@@ -715,4 +715,12 @@ export function createInitialDb() {
     // flow -- there is no payout API to call.
     instructorEarnings: [],
   };
+
+  // Phase 22: Content Approval Workflow. The seeded demo courses above are
+  // all already 'published', so they're already-approved by definition --
+  // nothing here invents a review history for them.
+  db.courses = db.courses.map((c) =>
+    c.reviewStatus ? c : { ...c, reviewStatus: c.status === 'published' ? 'approved' : 'draft', reviewHistory: [] }
+  );
+  return db;
 }
