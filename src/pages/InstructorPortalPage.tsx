@@ -4,6 +4,7 @@ import { AuthGate } from '../components/AuthGate';
 import { Reveal, Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { type Course, type DepartmentId } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 const INSTRUCTOR_BENEFITS = [
   {
@@ -31,6 +32,13 @@ const INSTRUCTOR_BENEFITS = [
 export function InstructorPortalPage() {
   const { user } = useAcademy();
   const isAuthorized = user && (user.role === 'instructor' || user.role === 'admin');
+
+  usePageMeta({
+    title: 'پورتال اساتید و مدرسان تخصصی | پلاسما آکادمی',
+    description: 'تجربه عملی خود را به دوره های کاربردی تبدیل کنید و در کنار اکوسیستم پلاسما آکادمی به بازار کار آموزش دهید.',
+    path: '/instructor-portal',
+    noindex: Boolean(isAuthorized),
+  });
 
   if (isAuthorized) {
     return <InstructorPortalContent />;

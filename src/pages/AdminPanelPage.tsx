@@ -17,10 +17,17 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AuthGate } from '../components/AuthGate';
 import { useAcademy } from '../context/AcademyContext';
 import { type Course, type DepartmentId } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 type AdminTab = 'overview' | 'courses' | 'media' | 'articles' | 'podcasts' | 'settings';
 
 export function AdminPanelPage() {
+  usePageMeta({
+    title: 'پنل مدیریت | پلاسما آکادمی',
+    description: 'پنل مدیریت اختصاصی پلاسما آکادمی.',
+    path: '/admin',
+    noindex: true,
+  });
   return (
     <AuthGate
       requiredRoles={['admin']}

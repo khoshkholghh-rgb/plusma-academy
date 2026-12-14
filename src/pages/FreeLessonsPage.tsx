@@ -2,8 +2,14 @@ import { ArrowLeft, CheckCircle2, PlayCircle, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { COURSES } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 export function FreeLessonsPage() {
+  usePageMeta({
+    title: 'جلسات رایگان و پیش نمایش دوره ها | پلاسما آکادمی',
+    description: 'پیش از ثبت نام، کیفیت آموزش پلاسما آکادمی را با جلسات رایگان و محتوای نمونه دوره ها بسنجید.',
+    path: '/free-lessons',
+  });
   const [answers, setAnswers] = useState<Record<string, number>>({});
 
   return (

@@ -1,8 +1,14 @@
 import { ArrowLeft, Briefcase, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { COURSES, INSTRUCTORS } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 export function InstructorsPage() {
+  usePageMeta({
+    title: 'تیم آموزشی و مدرسان پلاسما آکادمی',
+    description: 'یادگیری از متخصصان درگیر در پروژه های واقعی؛ معرفی مدرسان و دوره های هر مدرس در پلاسما آکادمی.',
+    path: '/instructors',
+  });
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3">

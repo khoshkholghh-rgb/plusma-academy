@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { DEPARTMENTS, LEARNING_STEPS, type Course, type DepartmentId } from '../data/academyData';
+import { usePageMeta } from '../lib/seo';
 
 type GoalId = Exclude<DepartmentId, 'all'>;
 type ExperienceLevel = 'starter' | 'active';
@@ -216,6 +217,11 @@ function buildLearningRoadmap(
 }
 
 export function LearningPathsPage() {
+  usePageMeta({
+    title: 'مسیرهای یادگیری پلاسما آکادمی | از ارزیابی نیاز تا ورود به کار',
+    description: 'مسیر یادگیری متناسب با هدف و سطح تجربه شما؛ از ارزیابی نیاز تا ورود به کار واقعی با دوره های پلاسما آکادمی.',
+    path: '/paths',
+  });
   const { publishedCourses, cartIds, enrolledIds, addToCart, setCartOpen } = useAcademy();
   const builderRef = useRef<HTMLElement>(null);
 
