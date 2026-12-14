@@ -132,6 +132,9 @@ export interface SiteSettings {
   telegramUrl: string;
   linkedinUrl: string;
   youtubeUrl: string;
+  // Phase 18: Instructor Revenue Network -- global rates, admin-editable.
+  defaultInstructorSharePercent: number;
+  referralCommissionPercent: number;
 }
 
 export interface JobPosting {
@@ -224,6 +227,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   telegramUrl: 'https://t.me/plusmaacademy',
   linkedinUrl: 'https://www.linkedin.com/company/plusmaco',
   youtubeUrl: 'https://www.youtube.com/@plusmaacademy',
+  defaultInstructorSharePercent: 70,
+  referralCommissionPercent: 5,
 };
 
 export const GLOBAL_NAV_LINKS = [

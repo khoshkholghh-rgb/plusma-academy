@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
 import { useAcademy } from '../context/AcademyContext';
-import { apiFetch } from '../lib/api';
+import { apiFetch, getActiveReferralCode } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
 interface PackageCourseRef {
@@ -143,7 +143,7 @@ function PackageDetailContent({ packageId }: { packageId: string }) {
         isSandbox: boolean;
       }>('/api/payments/checkout', {
         method: 'POST',
-        body: JSON.stringify({ packageId: pkg.id, mode: 'آنلاین' }),
+        body: JSON.stringify({ packageId: pkg.id, mode: 'آنلاین', referralCode: getActiveReferralCode() }),
       });
 
       if (res.paymentUrl) {

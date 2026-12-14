@@ -118,6 +118,91 @@ function revokeEntitlements(userId, predicate, revokedBy) {
     });
 }
 
+// Phase 18: Instructor Revenue Network. Who owns a given order item, by the
+// real record it points to -- a course/package/mentor-session with no real
+// owner (e.g. a legacy admin-created course with no ownerId) earns no
+// instructor share; the platform keeps it, and no fake payee is invented.
+function resolveItemInstructorId(item) {
+  if (item.type === 'course') {
+    return db.courses.find((c) => c.id === item.refId)?.ownerId || null;
+  }
+  if (item.type === 'package') {
+    return (db.packages || []).find((p) => p.id === item.refId)?.ownerId || null;
+  }
+  if (item.type === 'mentor-session') {
+    return (db.mentorSessions || []).find((s) => s.id === item.refId)?.mentorId || null;
+  }
+  return null;
+}
+
+// Computed once, right when an order is marked paid. Uses the real
+// order.items added in Phase 17, so the same discount already applied to
+// the order is applied per item here too (course-cart orders only -- the
+// package/mentor-session orders already have a single item at the full
+// order total). Every entry is append-only and auditable: who, how much,
+// what percent, and from which real order.
+function recordSaleEarnings(order) {
+  const sharePercent = Number(db.siteSettings?.defaultInstructorSharePercent);
+  const pct = Number.isFinite(sharePercent) ? sharePercent : 70;
+  const discountPct = Number(order.discountPercent) || 0;
+  const createdAt = new Date().toISOString();
+
+  for (const item of order.items || []) {
+    const instructorId = resolveItemInstructorId(item);
+    if (!instructorId) continue; // no real owner -> platform keeps it, nothing to log
+    const gross = Math.round((Number(item.unitPriceToman) || 0) * (Number(item.qty) || 1) * (1 - discountPct / 100));
+    if (gross <= 0) continue;
+    const instructorAmount = Math.round((gross * pct) / 100);
+    db.instructorEarnings.push({
+      id: `earn-${Date.now()}-${item.refId}`,
+      instructorId,
+      orderId: order.id,
+      itemType: item.type,
+      itemRefId: item.refId,
+      itemTitle: item.title,
+      grossAmountToman: gross,
+      sharePercent: pct,
+      instructorAmountToman: instructorAmount,
+      platformAmountToman: gross - instructorAmount,
+      source: 'sale',
+      settled: false,
+      createdAt,
+    });
+  }
+
+  // Referral commission: a real instructor/admin's own link led to this
+  // sale. Self-referral and a referral code that isn't a real user are
+  // both silently ignored rather than guessed at.
+  if (order.referralCode && order.referralCode !== order.userId) {
+    const referrer = db.users.find(
+      (u) => u.id === order.referralCode && (u.role === 'instructor' || u.role === 'admin')
+    );
+    if (referrer) {
+      const referralPct = Number(db.siteSettings?.referralCommissionPercent);
+      const rPct = Number.isFinite(referralPct) ? referralPct : 5;
+      const gross = Number(order.totalAmount) || 0;
+      const referralAmount = Math.round((gross * rPct) / 100);
+      if (referralAmount > 0) {
+        db.instructorEarnings.push({
+          id: `earn-${Date.now()}-ref-${order.id}`,
+          instructorId: referrer.id,
+          orderId: order.id,
+          itemType: 'referral',
+          itemRefId: order.id,
+          itemTitle: 'پورسانت معرفی',
+          grossAmountToman: gross,
+          sharePercent: rPct,
+          instructorAmountToman: referralAmount,
+          platformAmountToman: gross - referralAmount,
+          source: 'referral',
+          settled: false,
+          createdAt,
+        });
+      }
+    }
+  }
+}
+
 // Certificate verification (GET /api/certificates/verify/:code) is a public trust
 // feature -- a code must uniquely identify one certificate, or verifying it
 // can surface a different, unrelated person's name and course. The old
@@ -742,7 +827,7 @@ app.post('/api/media/upload', requireRole('instructor', 'admin'), upload.single(
 // Checkout & Payment Gateway Adapter
 app.post('/api/payments/checkout', async (req, res) => {
   try {
-    const { courseIds, packageId, couponCode, fullName, phone, mode } = req.body || {};
+    const { courseIds, packageId, couponCode, fullName, phone, mode, referralCode } = req.body || {};
 
     // Phase 16: a package checkout resolves to the exact same order/verify/
     // enrollment path as a normal course checkout below -- it only
@@ -803,6 +888,10 @@ app.post('/api/payments/checkout', async (req, res) => {
       mode: mode || 'حضوری',
       courseIds: selected.map((c) => c.id),
       packageId: pkg ? pkg.id : undefined,
+      // Phase 18: recorded as given -- validated (real instructor/admin,
+      // not a self-referral) only when the commission is actually computed
+      // in recordSaleEarnings, so an invalid code just earns nothing.
+      referralCode: referralCode ? String(referralCode).trim() : undefined,
       items,
       subtotal,
       discountPercent: pct,
@@ -877,6 +966,7 @@ app.post('/api/payments/verify', async (req, res) => {
     order.refId = result.refId;
     order.paidAt = new Date().toISOString();
     order.invoiceNumber = nextInvoiceNumber();
+    recordSaleEarnings(order);
 
     if (order.kind === 'mentor-session') {
       const session = (db.mentorSessions || []).find((s) => s.id === order.mentorSessionId);
@@ -1034,6 +1124,17 @@ app.patch('/api/admin/refund-requests/:id', requireRole('admin'), (req, res) => 
         revokeEntitlements(order.userId, (e) => e.refId === order.mentorSessionId, req.user.id);
       }
       order.status = 'refunded';
+
+      // Phase 18: a refunded sale earns no commission. Already-settled
+      // earnings are flagged, not silently zeroed -- that money may already
+      // have moved outside this system, and reconciling it is the admin's
+      // call, not an automatic reversal.
+      (db.instructorEarnings || [])
+        .filter((e) => e.orderId === order.id && !e.voided)
+        .forEach((e) => {
+          e.voided = true;
+          e.voidedReason = e.settled ? 'سفارش پس از تسویه بازگشت داده شد' : 'سفارش بازگشت داده شد';
+        });
     }
   }
 
@@ -1043,6 +1144,92 @@ app.patch('/api/admin/refund-requests/:id', requireRole('admin'), (req, res) => 
   request.decidedBy = req.user.id;
   saveDb();
   res.json({ refundRequest: request });
+});
+
+// ==================== INSTRUCTOR REVENUE NETWORK (Phase 18) ====================
+// An instructor's own real, append-only earnings ledger -- sales +
+// referral commissions, with live pending/settled totals.
+app.get('/api/instructor/earnings', requireRole('instructor', 'admin'), (req, res) => {
+  const mine = (db.instructorEarnings || []).filter((e) => e.instructorId === req.user.id);
+  const active = mine.filter((e) => !e.voided);
+  const pendingTotal = active.filter((e) => !e.settled).reduce((s, e) => s + e.instructorAmountToman, 0);
+  const settledTotal = active.filter((e) => e.settled).reduce((s, e) => s + e.instructorAmountToman, 0);
+  res.json({ earnings: mine, pendingTotal, settledTotal, sharePercent: db.siteSettings?.defaultInstructorSharePercent });
+});
+
+// Admin view: every instructor who has at least one earning entry, with
+// live pending/settled totals -- no fake "all instructors" roster, only
+// real sellers who have actually earned something.
+app.get('/api/admin/instructor-settlements', requireRole('admin'), (_req, res) => {
+  const byInstructor = new Map();
+  for (const e of db.instructorEarnings || []) {
+    if (e.voided) continue;
+    if (!byInstructor.has(e.instructorId)) {
+      const user = db.users.find((u) => u.id === e.instructorId);
+      byInstructor.set(e.instructorId, {
+        instructorId: e.instructorId,
+        instructorName: user?.name || 'نامشخص',
+        pendingTotal: 0,
+        settledTotal: 0,
+        pendingCount: 0,
+      });
+    }
+    const row = byInstructor.get(e.instructorId);
+    if (e.settled) {
+      row.settledTotal += e.instructorAmountToman;
+    } else {
+      row.pendingTotal += e.instructorAmountToman;
+      row.pendingCount += 1;
+    }
+  }
+  res.json({ settlements: Array.from(byInstructor.values()) });
+});
+
+app.get('/api/admin/instructor-settlements/:instructorId/earnings', requireRole('admin'), (req, res) => {
+  const earnings = (db.instructorEarnings || []).filter((e) => e.instructorId === req.params.instructorId);
+  res.json({ earnings });
+});
+
+// Marks every currently-pending (unsettled, un-voided) earning for this
+// instructor as settled. No payment gateway here can push money to an
+// instructor automatically -- this only records that an admin paid them
+// manually (bank transfer) outside this system, the same honesty as the
+// Phase 17 refund flow.
+app.patch('/api/admin/instructor-settlements/:instructorId/settle', requireRole('admin'), (req, res) => {
+  const settledAt = new Date().toISOString();
+  let count = 0;
+  (db.instructorEarnings || [])
+    .filter((e) => e.instructorId === req.params.instructorId && !e.settled && !e.voided)
+    .forEach((e) => {
+      e.settled = true;
+      e.settledAt = settledAt;
+      e.settledBy = req.user.id;
+      count += 1;
+    });
+  saveDb();
+  res.json({ ok: true, settledCount: count });
+});
+
+// Public Instructor Storefront -- real published courses/packages owned by
+// this real instructor, plus their mentor profile if they opted into the
+// marketplace. Empty sections rather than fake placeholder content when an
+// instructor has nothing published yet.
+app.get('/api/instructors/:id/storefront', (req, res) => {
+  const instructor = db.users.find((u) => u.id === req.params.id && (u.role === 'instructor' || u.role === 'admin'));
+  if (!instructor) return res.status(404).json({ error: 'مدرس یافت نشد.' });
+  const courses = db.courses
+    .filter((c) => c.ownerId === instructor.id && c.status === 'published')
+    .map((c) => ({ id: c.id, title: c.title, price: c.price, priceNum: c.priceNum, bannerImg: c.bannerImg }));
+  const packages = (db.packages || [])
+    .filter((p) => p.ownerId === instructor.id && p.status === 'published')
+    .map(publicPackageView);
+  const mentorProfile = getMentorProfile(instructor.id);
+  res.json({
+    instructor: { id: instructor.id, name: instructor.name },
+    courses,
+    packages,
+    mentorCard: mentorProfile?.active ? publicMentorCard(mentorProfile) : null,
+  });
 });
 
 // ==================== MENTOR MARKETPLACE (Phase 15) ====================
@@ -1270,6 +1457,7 @@ app.post('/api/mentors/:instructorId/book', requireAuth, async (req, res) => {
       phone: req.user.phone || '',
       kind: 'mentor-session',
       mentorSessionId: sessionId,
+      referralCode: req.body?.referralCode ? String(req.body.referralCode).trim() : undefined,
       items: [
         {
           type: 'mentor-session',

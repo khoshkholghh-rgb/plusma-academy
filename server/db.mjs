@@ -60,6 +60,16 @@ export function createDatabaseAdapter(dataDir) {
     // Phase 17: Order domain / refund requests -- backfill.
     parsed.refundRequests = parsed.refundRequests || [];
 
+    // Phase 18: Instructor Revenue Network -- backfill.
+    parsed.instructorEarnings = parsed.instructorEarnings || [];
+    parsed.siteSettings = parsed.siteSettings || {};
+    if (parsed.siteSettings.defaultInstructorSharePercent === undefined) {
+      parsed.siteSettings.defaultInstructorSharePercent = seed.siteSettings.defaultInstructorSharePercent;
+    }
+    if (parsed.siteSettings.referralCommissionPercent === undefined) {
+      parsed.siteSettings.referralCommissionPercent = seed.siteSettings.referralCommissionPercent;
+    }
+
     // Phase 9: the talent pool used to be a hardcoded list of 3 fake
     // candidates shown to real employers. It is now always computed live
     // from real opted-in users with real evidence (see

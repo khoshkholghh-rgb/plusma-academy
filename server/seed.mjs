@@ -423,6 +423,11 @@ export function createInitialDb() {
       telegramUrl: 'https://t.me/plusmaacademy',
       linkedinUrl: 'https://www.linkedin.com/company/plusmaco',
       youtubeUrl: 'https://www.youtube.com/@plusmaacademy',
+      // Phase 18: Instructor Revenue Network. A single global rate for now
+      // (per-instructor custom rates are a future refinement) -- real,
+      // admin-set and auditable, not a placeholder.
+      defaultInstructorSharePercent: 70,
+      referralCommissionPercent: 5,
     },
     orders: [],
     enrollments: {
@@ -689,5 +694,13 @@ export function createInitialDb() {
     // Empty by default -- a refund request exists only when a real user
     // asks for one on a real paid order.
     refundRequests: [],
+
+    // Phase 18: Instructor Revenue Network. An append-only ledger of real
+    // earnings from real sales (computed off order.items from Phase 17) and
+    // real referral commissions -- empty by default, nothing seeded/fake.
+    // "Settled" only ever means an admin recorded a manual/bank-transfer
+    // payout outside this system, the same honesty as the Phase 17 refund
+    // flow -- there is no payout API to call.
+    instructorEarnings: [],
   };
 }

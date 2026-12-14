@@ -2,6 +2,7 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  DollarSign,
   Download,
   FileText,
   Film,
@@ -22,7 +23,15 @@ import { type Course, type DepartmentId } from '../data/academyData';
 import { apiFetch } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
-type AdminTab = 'overview' | 'courses' | 'packages' | 'refunds' | 'media' | 'articles' | 'podcasts' | 'settings';
+type AdminTab = 'overview' | 'courses' | 'packages' | 'refunds' | 'settlements' | 'media' | 'articles' | 'podcasts' | 'settings';
+
+interface InstructorSettlementRow {
+  instructorId: string;
+  instructorName: string;
+  pendingTotal: number;
+  settledTotal: number;
+  pendingCount: number;
+}
 
 interface AdminRefundRequest {
   id: string;
@@ -138,6 +147,23 @@ function AdminPanelContent() {
     await apiFetch(`/api/admin/refund-requests/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
     notify(status === 'بازگشت داده شده' ? 'بازگشت وجه ثبت و دسترسی کاربر لغو شد.' : `وضعیت درخواست به «${status}» تغییر کرد.`);
     loadRefundRequests();
+  };
+
+  // Phase 18: instructor revenue-share settlements. No payout API exists --
+  // "ثبت تسویه" only records that the admin paid the instructor manually
+  // (bank transfer) outside this system.
+  const [settlements, setSettlements] = useState<InstructorSettlementRow[]>([]);
+  const loadSettlements = () => {
+    apiFetch<{ settlements: InstructorSettlementRow[] }>('/api/admin/instructor-settlements').then((res) => {
+      setSettlements(res.settlements || []);
+    });
+  };
+  useEffect(loadSettlements, []);
+
+  const handleSettle = async (instructorId: string, instructorName: string) => {
+    await apiFetch(`/api/admin/instructor-settlements/${instructorId}/settle`, { method: 'PATCH' });
+    notify(`تسویه با «${instructorName}» ثبت شد (پرداخت دستی خارج از سیستم).`);
+    loadSettlements();
   };
 
   const handlePublishPackage = async (pkg: AdminPackage) => {
@@ -363,6 +389,11 @@ function AdminPanelContent() {
             { id: 'courses', label: `دوره ها (${courses.length})`, icon: BookOpen },
             { id: 'packages', label: `بسته ها (${packages.length})`, icon: Layers },
             { id: 'refunds', label: `بازگشت وجه (${refundPendingCount})`, icon: ReceiptText },
+            {
+              id: 'settlements',
+              label: `تسویه با مدرسان (${settlements.filter((s) => s.pendingTotal > 0).length})`,
+              icon: DollarSign,
+            },
             { id: 'media', label: `کتابخانه رسانه (${mediaAssets.length})`, icon: ImageIcon },
             { id: 'articles', label: `مقالات (${articles.length})`, icon: FileText },
             { id: 'podcasts', label: `پادکست و ویدئو (${podcasts.length + videos.length})`, icon: Headphones },
@@ -585,6 +616,47 @@ function AdminPanelContent() {
                   </div>
                 )}
                 {r.adminNote && <div className="text-xs text-[var(--muted)]">یادداشت مدیر: {r.adminNote}</div>}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB: INSTRUCTOR SETTLEMENTS */}
+      {tab === 'settlements' && (
+        <div className="space-y-3">
+          <div className="p-4 rounded-xl bg-[var(--warning)]/10 border border-[var(--warning)]/30 text-xs text-[var(--muted)]">
+            هیچ API پرداختی برای واریز خودکار به حساب مدرسان وجود ندارد؛ «ثبت تسویه» فقط به این معناست که مبلغ به صورت
+            دستی (مثلا انتقال بانکی) خارج از این سیستم به مدرس پرداخت شده است.
+          </div>
+          {settlements.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">هنوز هیچ مدرسی از فروش یا معرفی درآمدی کسب نکرده است.</p>
+          ) : (
+            settlements.map((s) => (
+              <div
+                key={s.instructorId}
+                className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-4 flex-wrap"
+              >
+                <div>
+                  <div className="font-bold text-sm">{s.instructorName}</div>
+                  <div className="text-xs text-[var(--muted)]">
+                    {s.pendingCount} مورد در انتظار تسویه • تسویه‌شده: {s.settledTotal.toLocaleString('fa-IR')} تومان
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="font-extrabold text-[var(--warning)]">
+                    {s.pendingTotal.toLocaleString('fa-IR')} تومان
+                  </span>
+                  {s.pendingTotal > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleSettle(s.instructorId, s.instructorName)}
+                      className="px-3 py-2 rounded-xl bg-[var(--success)] text-white text-xs font-bold"
+                    >
+                      ثبت تسویه
+                    </button>
+                  )}
+                </div>
               </div>
             ))
           )}
@@ -1149,6 +1221,36 @@ function AdminPanelContent() {
                 onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
               />
+            </div>
+
+            {/* Phase 18: Instructor Revenue Network -- global rates */}
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[var(--border)]">
+              <div>
+                <label className="block text-[11px] font-bold mb-1">سهم پیش‌فرض مدرس از فروش (٪)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={settingsForm.defaultInstructorSharePercent}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, defaultInstructorSharePercent: Number(e.target.value) || 0 })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold mb-1">پورسانت معرفی (٪)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={settingsForm.referralCommissionPercent}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, referralCommissionPercent: Number(e.target.value) || 0 })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+                />
+              </div>
             </div>
             <button type="submit" className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold">
               ذخیره تنظیمات سایت
