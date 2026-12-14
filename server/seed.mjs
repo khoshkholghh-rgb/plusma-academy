@@ -663,5 +663,11 @@ export function createInitialDb() {
     // Phase 6: Corporate Academy -- userId -> [{courseId, assignedBy, assignedAt}],
     // empty by default; populated only when a real employer assigns a real course.
     courseAssignments: {},
+
+    // Phase 15: Mentor Marketplace -- empty by default. A mentor profile is
+    // created only when a real, already-approved instructor opts in; a
+    // session only when a real student books and pays for a real slot.
+    mentorProfiles: [],
+    mentorSessions: [],
   };
 }

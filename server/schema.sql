@@ -239,3 +239,38 @@ CREATE TABLE IF NOT EXISTS course_assignments (
   assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_course_assignments_user ON course_assignments(user_id);
+
+-- Phase 15: Mentor Marketplace. A mentor profile can only belong to a real,
+-- already-approved instructor account (no separate mentor role). Starts
+-- empty; a row exists only once a real instructor opts in or a real
+-- student books and pays for a real slot.
+CREATE TABLE IF NOT EXISTS mentor_profiles (
+  id TEXT PRIMARY KEY,
+  instructor_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  instructor_name TEXT NOT NULL,
+  bio TEXT NOT NULL DEFAULT '',
+  expertise_tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  session_price_toman BIGINT NOT NULL DEFAULT 0,
+  session_duration_min INT NOT NULL DEFAULT 45,
+  active BOOLEAN NOT NULL DEFAULT FALSE,
+  availability_slots JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS mentor_sessions (
+  id TEXT PRIMARY KEY,
+  mentor_id TEXT NOT NULL REFERENCES users(id),
+  student_id TEXT NOT NULL REFERENCES users(id),
+  slot_id TEXT NOT NULL,
+  starts_at TIMESTAMPTZ NOT NULL,
+  duration_min INT NOT NULL,
+  price_toman BIGINT NOT NULL,
+  order_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending_payment',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  confirmed_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_mentor_sessions_mentor ON mentor_sessions(mentor_id);
+CREATE INDEX IF NOT EXISTS idx_mentor_sessions_student ON mentor_sessions(student_id);

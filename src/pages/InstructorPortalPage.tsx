@@ -1,9 +1,25 @@
-import { BarChart3, BookOpen, CheckCircle2, Clock, DollarSign, GraduationCap, PlusCircle, Sparkles, Upload, Users, Video } from 'lucide-react';
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  BarChart3,
+  BookOpen,
+  CalendarPlus,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  GraduationCap,
+  PlusCircle,
+  Sparkles,
+  Trash2,
+  Upload,
+  UserCheck,
+  Users,
+  Video,
+} from 'lucide-react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AuthGate } from '../components/AuthGate';
 import { Reveal, Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { type Course, type DepartmentId } from '../data/academyData';
+import { apiFetch } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
 const INSTRUCTOR_BENEFITS = [
@@ -407,6 +423,277 @@ function InstructorPortalContent() {
           </div>
         </div>
       </div>
+
+      <MentorProfileSection />
     </div>
+  );
+}
+
+interface MentorProfile {
+  instructorId: string;
+  instructorName: string;
+  bio: string;
+  expertiseTags: string[];
+  sessionPriceToman: number;
+  sessionDurationMin: number;
+  active: boolean;
+  availabilitySlots: Array<{ id: string; startsAt: string; booked: boolean }>;
+}
+
+interface MentorSession {
+  id: string;
+  studentName: string | null;
+  studentPhone: string | null;
+  startsAt: string;
+  durationMin: number;
+  status: 'pending_payment' | 'confirmed' | 'completed' | 'cancelled';
+  createdAt: string;
+}
+
+const MENTOR_SESSION_STATUS_LABEL: Record<MentorSession['status'], string> = {
+  pending_payment: 'در انتظار پرداخت',
+  confirmed: 'تایید شده (پرداخت شده)',
+  completed: 'برگزار شده',
+  cancelled: 'لغو شده',
+};
+
+function formatMentorDateTime(iso: string) {
+  try {
+    return new Date(iso).toLocaleString('fa-IR', { dateStyle: 'medium', timeStyle: 'short' });
+  } catch {
+    return iso;
+  }
+}
+
+function MentorProfileSection() {
+  const [profile, setProfile] = useState<MentorProfile | null>(null);
+  const [sessions, setSessions] = useState<MentorSession[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [bio, setBio] = useState('');
+  const [tagsText, setTagsText] = useState('');
+  const [price, setPrice] = useState('0');
+  const [duration, setDuration] = useState('45');
+  const [active, setActive] = useState(false);
+  const [newSlot, setNewSlot] = useState('');
+  const [savedMsg, setSavedMsg] = useState('');
+
+  const loadProfile = () => {
+    apiFetch<{ profile: MentorProfile | null }>('/api/instructor/mentor-profile').then((res) => {
+      if (res.profile) {
+        setProfile(res.profile);
+        setBio(res.profile.bio);
+        setTagsText((res.profile.expertiseTags || []).join('، '));
+        setPrice(String(res.profile.sessionPriceToman));
+        setDuration(String(res.profile.sessionDurationMin));
+        setActive(res.profile.active);
+      }
+      setLoading(false);
+    });
+  };
+
+  const loadSessions = () => {
+    apiFetch<{ sessions: MentorSession[] }>('/api/instructor/mentor-sessions').then((res) => {
+      setSessions(res.sessions || []);
+    });
+  };
+
+  useEffect(() => {
+    loadProfile();
+    loadSessions();
+  }, []);
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!bio.trim()) return;
+    const expertiseTags = tagsText
+      .split(/[،,]/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 10);
+    const res = await apiFetch<{ profile: MentorProfile }>('/api/instructor/mentor-profile', {
+      method: 'PUT',
+      body: JSON.stringify({
+        bio: bio.trim(),
+        expertiseTags,
+        sessionPriceToman: Number(price) || 0,
+        sessionDurationMin: Number(duration) || 45,
+        active,
+      }),
+    });
+    setProfile(res.profile);
+    setSavedMsg('پروفایل منتورینگ ذخیره شد.');
+    setTimeout(() => setSavedMsg(''), 3000);
+  };
+
+  const handleAddSlot = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newSlot) return;
+    await apiFetch('/api/instructor/mentor-profile/slots', {
+      method: 'POST',
+      body: JSON.stringify({ startsAt: new Date(newSlot).toISOString() }),
+    });
+    setNewSlot('');
+    loadProfile();
+  };
+
+  const handleDeleteSlot = async (slotId: string) => {
+    await apiFetch(`/api/instructor/mentor-profile/slots/${slotId}`, { method: 'DELETE' });
+    loadProfile();
+  };
+
+  const handleCompleteSession = async (sessionId: string) => {
+    await apiFetch(`/api/instructor/mentor-sessions/${sessionId}/complete`, { method: 'PATCH' });
+    loadSessions();
+  };
+
+  if (loading) return null;
+
+  const openSlots = (profile?.availabilitySlots || []).filter((s) => !s.booked);
+
+  return (
+    <Reveal>
+      <div className="p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-6">
+        <div className="flex items-center gap-2 font-extrabold text-lg">
+          <UserCheck className="w-5 h-5 text-[var(--primary)]" />
+          <span>بازار منتورها — جلسات مشاوره فردی پرداختی</span>
+        </div>
+        <p className="text-xs text-[var(--muted)] leading-relaxed -mt-4">
+          با تکمیل این پروفایل و افزودن بازه‌های زمانی آزاد، در «بازار منتورها» قابل رزرو خواهید بود. پرداخت از همان درگاه
+          پرداخت دوره‌ها انجام می‌شود.
+        </p>
+
+        <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-bold mb-1">معرفی کوتاه برای دانش‌پژوهان</label>
+            <textarea
+              rows={2}
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              placeholder="مثال: ۸ سال سابقه اجرای پروژه و تدریس کنترل پروژه، آماده پاسخ به سوالات شما درباره مسیر شغلی و پروژه‌های واقعی."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              required
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-bold mb-1">تگ‌های تخصص (با ، جدا کنید)</label>
+            <input
+              type="text"
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
+              placeholder="کنترل پروژه، پریماورا، تحلیل ریسک"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">قیمت هر جلسه (تومان)</label>
+            <input
+              type="number"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              dir="ltr"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">مدت هر جلسه (دقیقه)</label>
+            <input
+              type="number"
+              value={duration}
+              onChange={(e) => setDuration(e.target.value)}
+              dir="ltr"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm font-mono"
+            />
+          </div>
+          <label className="sm:col-span-2 flex items-center gap-2 text-xs font-bold cursor-pointer">
+            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+            نمایش پروفایل من در بازار منتورها (فعال)
+          </label>
+          {savedMsg && (
+            <div className="sm:col-span-2 p-3 rounded-xl bg-[var(--success)]/10 border border-[var(--success)]/30 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
+              <span>{savedMsg}</span>
+            </div>
+          )}
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-bold text-sm transition"
+            >
+              ذخیره پروفایل منتورینگ
+            </button>
+          </div>
+        </form>
+
+        {profile && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-[var(--border)]">
+            <div className="space-y-3">
+              <div className="font-bold text-sm flex items-center gap-1.5">
+                <CalendarPlus className="w-4 h-4 text-[var(--primary)]" />
+                افزودن بازه زمانی آزاد
+              </div>
+              <form onSubmit={handleAddSlot} className="flex items-center gap-2">
+                <input
+                  type="datetime-local"
+                  value={newSlot}
+                  onChange={(e) => setNewSlot(e.target.value)}
+                  className="flex-1 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+                  required
+                />
+                <button type="submit" className="px-4 py-2 rounded-xl bg-[var(--primary)] text-white text-xs font-bold shrink-0">
+                  افزودن
+                </button>
+              </form>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {openSlots.length === 0 ? (
+                  <p className="text-xs text-[var(--muted)]">بازه زمانی آزادی ثبت نشده است.</p>
+                ) : (
+                  openSlots.map((s) => (
+                    <div key={s.id} className="flex items-center justify-between px-3 py-2 rounded-lg bg-[var(--bg)] text-xs">
+                      <span>{formatMentorDateTime(s.startsAt)}</span>
+                      <button type="button" onClick={() => handleDeleteSlot(s.id)} className="text-[var(--error)]">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="font-bold text-sm flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-[var(--primary)]" />
+                جلسات رزرو شده ({sessions.length})
+              </div>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {sessions.length === 0 ? (
+                  <p className="text-xs text-[var(--muted)]">هنوز جلسه‌ای رزرو نشده است.</p>
+                ) : (
+                  sessions.map((s) => (
+                    <div key={s.id} className="px-3 py-2 rounded-lg bg-[var(--bg)] text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold">{s.studentName || 'در انتظار پرداخت'}</span>
+                        <span className="text-[10px] text-[var(--muted)]">{MENTOR_SESSION_STATUS_LABEL[s.status]}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[var(--muted)]">
+                        <span>{formatMentorDateTime(s.startsAt)}</span>
+                        {s.status === 'confirmed' && (
+                          <button
+                            type="button"
+                            onClick={() => handleCompleteSession(s.id)}
+                            className="text-[var(--primary)] font-bold"
+                          >
+                            علامت به عنوان برگزار شده
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </Reveal>
   );
 }

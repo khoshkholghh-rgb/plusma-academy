@@ -623,11 +623,35 @@ app.post('/api/payments/verify', async (req, res) => {
     }
 
     if (order.status === 'paid') {
+      if (order.kind === 'mentor-session') {
+        const existing = (db.mentorSessions || []).find((s) => s.id === order.mentorSessionId);
+        return res.json({
+          verified: true,
+          kind: 'mentor-session',
+          order: { id: order.id, status: order.status, refId: order.refId },
+          session: existing ? { id: existing.id, startsAt: existing.startsAt, mentorName: existing.mentorName } : null,
+        });
+      }
       return res.json({ verified: true, order: { id: order.id, status: order.status, refId: order.refId } });
     }
 
     const result = await verifyPaymentRequest({ order, authority });
     if (!result.verified) {
+      // A failed/abandoned payment releases the held slot immediately so
+      // another student can book it, instead of waiting out the hold window.
+      if (order.kind === 'mentor-session') {
+        const session = (db.mentorSessions || []).find((s) => s.id === order.mentorSessionId);
+        if (session) {
+          const profile = getMentorProfile(session.mentorId);
+          const slot = profile?.availabilitySlots?.find((s) => s.id === session.slotId);
+          if (slot) {
+            delete slot.heldBy;
+            delete slot.heldAt;
+          }
+          session.status = 'cancelled';
+          saveDb();
+        }
+      }
       return res.status(400).json({ verified: false, error: result.error });
     }
 
@@ -635,12 +659,35 @@ app.post('/api/payments/verify', async (req, res) => {
     order.refId = result.refId;
     order.paidAt = new Date().toISOString();
 
+    if (order.kind === 'mentor-session') {
+      const session = (db.mentorSessions || []).find((s) => s.id === order.mentorSessionId);
+      if (session) {
+        session.status = 'confirmed';
+        session.confirmedAt = new Date().toISOString();
+        const profile = getMentorProfile(session.mentorId);
+        const slot = profile?.availabilitySlots?.find((s) => s.id === session.slotId);
+        if (slot) {
+          slot.booked = true;
+          delete slot.heldBy;
+          delete slot.heldAt;
+        }
+      }
+      saveDb();
+      return res.json({
+        verified: true,
+        kind: 'mentor-session',
+        order: { id: order.id, status: order.status },
+        refId: result.refId,
+        session: session ? { id: session.id, startsAt: session.startsAt, mentorName: session.mentorName } : null,
+      });
+    }
+
     db.courses = db.courses.map((c) =>
-      order.courseIds.includes(c.id) ? { ...c, salesCount: (c.salesCount || 0) + 1 } : c
+      (order.courseIds || []).includes(c.id) ? { ...c, salesCount: (c.salesCount || 0) + 1 } : c
     );
 
     const targetUserId = order.userId || user?.id;
-    if (targetUserId) {
+    if (targetUserId && order.courseIds) {
       const existing = db.enrollments[targetUserId] || [];
       db.enrollments[targetUserId] = Array.from(new Set([...existing, ...order.courseIds]));
     }
@@ -649,6 +696,252 @@ app.post('/api/payments/verify', async (req, res) => {
     res.json({ verified: true, order: { id: order.id, status: order.status }, refId: result.refId });
   } catch (err) {
     res.status(500).json({ error: err.message || 'خطا در تایید پرداخت' });
+  }
+});
+
+// ==================== MENTOR MARKETPLACE (Phase 15) ====================
+// Mentors are never a new role: a profile can only belong to a real,
+// already-approved instructor account (role === 'instructor' or 'admin').
+// The marketplace starts empty -- a profile exists only once a real
+// instructor opts in, and a slot is "available" only if a real instructor
+// added it. Booking reuses the exact payment-gateway adapter used for
+// course checkout (see /api/payments/checkout above).
+const MENTOR_SLOT_HOLD_MS = 30 * 60 * 1000; // 30 min reservation hold while paying
+
+function getMentorProfile(instructorId) {
+  return (db.mentorProfiles || []).find((m) => m.instructorId === instructorId) || null;
+}
+
+// A slot counts as held (unavailable) only while its payment window is
+// still open; an abandoned checkout releases the slot on its own the next
+// time anyone looks, with no background job required.
+function isSlotHeld(slot) {
+  return Boolean(slot.heldBy) && Date.now() - new Date(slot.heldAt).getTime() < MENTOR_SLOT_HOLD_MS;
+}
+
+function publicMentorCard(profile) {
+  const completedCount = (db.mentorSessions || []).filter(
+    (s) => s.mentorId === profile.instructorId && s.status === 'completed'
+  ).length;
+  const availableSlots = (profile.availabilitySlots || []).filter(
+    (s) => !s.booked && !isSlotHeld(s) && new Date(s.startsAt).getTime() > Date.now()
+  );
+  return {
+    instructorId: profile.instructorId,
+    instructorName: profile.instructorName,
+    bio: profile.bio,
+    expertiseTags: profile.expertiseTags || [],
+    sessionPriceToman: profile.sessionPriceToman,
+    sessionDurationMin: profile.sessionDurationMin,
+    completedSessionsCount: completedCount,
+    availableSlotCount: availableSlots.length,
+  };
+}
+
+app.get('/api/mentors', (_req, res) => {
+  const mentors = (db.mentorProfiles || [])
+    .filter((m) => m.active)
+    .map(publicMentorCard)
+    .filter((m) => m.availableSlotCount > 0);
+  res.json({ mentors });
+});
+
+app.get('/api/mentors/:instructorId', (req, res) => {
+  const profile = getMentorProfile(req.params.instructorId);
+  if (!profile || !profile.active) {
+    return res.status(404).json({ error: 'پروفایل منتور یافت نشد.' });
+  }
+  const availableSlots = (profile.availabilitySlots || [])
+    .filter((s) => !s.booked && !isSlotHeld(s) && new Date(s.startsAt).getTime() > Date.now())
+    .map((s) => ({ id: s.id, startsAt: s.startsAt }))
+    .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+  res.json({ mentor: publicMentorCard(profile), availableSlots });
+});
+
+app.get('/api/instructor/mentor-profile', requireRole('instructor', 'admin'), (req, res) => {
+  const profile = getMentorProfile(req.user.id);
+  res.json({ profile });
+});
+
+app.put('/api/instructor/mentor-profile', requireRole('instructor', 'admin'), (req, res) => {
+  const { bio, expertiseTags, sessionPriceToman, sessionDurationMin, active } = req.body || {};
+  const price = Math.max(0, Math.round(Number(sessionPriceToman) || 0));
+  const duration = Math.max(15, Math.round(Number(sessionDurationMin) || 45));
+  if (!String(bio || '').trim()) {
+    return res.status(400).json({ error: 'معرفی کوتاه برای پروفایل منتور الزامی است.' });
+  }
+  const tags = Array.isArray(expertiseTags)
+    ? expertiseTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 10)
+    : [];
+
+  let profile = getMentorProfile(req.user.id);
+  if (!profile) {
+    profile = {
+      id: `mentor-${req.user.id}`,
+      instructorId: req.user.id,
+      instructorName: req.user.name,
+      bio: '',
+      expertiseTags: [],
+      sessionPriceToman: 0,
+      sessionDurationMin: 45,
+      active: false,
+      availabilitySlots: [],
+      createdAt: new Date().toISOString(),
+    };
+    db.mentorProfiles.push(profile);
+  }
+  profile.instructorName = req.user.name;
+  profile.bio = String(bio).trim();
+  profile.expertiseTags = tags;
+  profile.sessionPriceToman = price;
+  profile.sessionDurationMin = duration;
+  profile.active = Boolean(active);
+  profile.updatedAt = new Date().toISOString();
+  saveDb();
+  res.json({ profile });
+});
+
+app.post('/api/instructor/mentor-profile/slots', requireRole('instructor', 'admin'), (req, res) => {
+  const profile = getMentorProfile(req.user.id);
+  if (!profile) {
+    return res.status(404).json({ error: 'ابتدا پروفایل منتور خود را تکمیل کنید.' });
+  }
+  const startsAt = new Date(req.body?.startsAt || '');
+  if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
+    return res.status(400).json({ error: 'زمان معتبر و در آینده برای بازه زمانی وارد کنید.' });
+  }
+  const slot = { id: `slot-${Date.now()}`, startsAt: startsAt.toISOString(), booked: false };
+  profile.availabilitySlots = [...(profile.availabilitySlots || []), slot];
+  saveDb();
+  res.status(201).json({ slot, profile });
+});
+
+app.delete('/api/instructor/mentor-profile/slots/:slotId', requireRole('instructor', 'admin'), (req, res) => {
+  const profile = getMentorProfile(req.user.id);
+  if (!profile) return res.status(404).json({ error: 'پروفایل منتور یافت نشد.' });
+  const slot = (profile.availabilitySlots || []).find((s) => s.id === req.params.slotId);
+  if (!slot) return res.status(404).json({ error: 'بازه زمانی یافت نشد.' });
+  if (slot.booked) return res.status(409).json({ error: 'این بازه رزرو شده و قابل حذف نیست.' });
+  profile.availabilitySlots = profile.availabilitySlots.filter((s) => s.id !== req.params.slotId);
+  saveDb();
+  res.json({ profile });
+});
+
+app.get('/api/instructor/mentor-sessions', requireRole('instructor', 'admin'), (req, res) => {
+  const sessions = (db.mentorSessions || [])
+    .filter((s) => s.mentorId === req.user.id)
+    .map((s) => ({
+      id: s.id,
+      studentName: s.status === 'pending_payment' ? null : s.studentName,
+      studentPhone: s.status === 'pending_payment' ? null : s.studentPhone,
+      startsAt: s.startsAt,
+      durationMin: s.durationMin,
+      status: s.status,
+      createdAt: s.createdAt,
+    }));
+  res.json({ sessions });
+});
+
+app.patch('/api/instructor/mentor-sessions/:id/complete', requireRole('instructor', 'admin'), (req, res) => {
+  const session = (db.mentorSessions || []).find((s) => s.id === req.params.id && s.mentorId === req.user.id);
+  if (!session) return res.status(404).json({ error: 'جلسه یافت نشد.' });
+  if (session.status !== 'confirmed') {
+    return res.status(409).json({ error: 'فقط جلسات تایید شده (پرداخت شده) قابل علامت گذاری به عنوان برگزار شده هستند.' });
+  }
+  session.status = 'completed';
+  session.completedAt = new Date().toISOString();
+  saveDb();
+  res.json({ session });
+});
+
+app.get('/api/me/mentor-sessions', requireAuth, (req, res) => {
+  const sessions = (db.mentorSessions || [])
+    .filter((s) => s.studentId === req.user.id)
+    .map((s) => ({
+      id: s.id,
+      mentorName: s.mentorName,
+      startsAt: s.startsAt,
+      durationMin: s.durationMin,
+      status: s.status,
+      createdAt: s.createdAt,
+    }));
+  res.json({ sessions });
+});
+
+app.post('/api/mentors/:instructorId/book', requireAuth, async (req, res) => {
+  try {
+    const profile = getMentorProfile(req.params.instructorId);
+    if (!profile || !profile.active) {
+      return res.status(404).json({ error: 'پروفایل منتور یافت نشد یا غیرفعال است.' });
+    }
+    const slot = (profile.availabilitySlots || []).find((s) => s.id === req.body?.slotId);
+    if (!slot) return res.status(404).json({ error: 'بازه زمانی یافت نشد.' });
+    if (new Date(slot.startsAt).getTime() <= Date.now()) {
+      return res.status(409).json({ error: 'این بازه زمانی گذشته است.' });
+    }
+    if (slot.booked || isSlotHeld(slot)) {
+      return res.status(409).json({ error: 'این بازه زمانی همین الان توسط فرد دیگری رزرو شده است.' });
+    }
+
+    const sessionId = `msess-${Date.now()}`;
+    const orderId = `ORD-${Date.now()}`;
+    const gw = await createPaymentRequest({
+      orderId,
+      amountToman: profile.sessionPriceToman,
+      description: `رزرو جلسه منتورینگ با ${profile.instructorName}`,
+      mobile: req.user.phone,
+      returnPath: `/dashboard?orderId=${orderId}&kind=mentor-session`,
+    });
+
+    // Hold the slot for the payment window so two students can't pay for
+    // the same real-world time at once; released automatically if the
+    // payment never completes (see isSlotHeld above).
+    slot.heldBy = req.user.id;
+    slot.heldAt = new Date().toISOString();
+
+    const session = {
+      id: sessionId,
+      mentorId: profile.instructorId,
+      mentorName: profile.instructorName,
+      studentId: req.user.id,
+      studentName: req.user.name,
+      studentPhone: req.user.phone || '',
+      slotId: slot.id,
+      startsAt: slot.startsAt,
+      durationMin: profile.sessionDurationMin,
+      priceToman: profile.sessionPriceToman,
+      orderId,
+      status: 'pending_payment',
+      createdAt: new Date().toISOString(),
+    };
+    db.mentorSessions.unshift(session);
+
+    const order = {
+      id: orderId,
+      userId: req.user.id,
+      orderToken: crypto.randomBytes(24).toString('hex'),
+      fullName: req.user.name,
+      phone: req.user.phone || '',
+      kind: 'mentor-session',
+      mentorSessionId: sessionId,
+      totalAmount: profile.sessionPriceToman,
+      provider: gw.provider,
+      authority: gw.authority,
+      isSandbox: gw.isSandbox,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    db.orders.unshift(order);
+    saveDb();
+
+    res.status(201).json({
+      session: { id: session.id, startsAt: session.startsAt },
+      order: { id: order.id, authority: order.authority },
+      paymentUrl: gw.paymentUrl,
+      isSandbox: gw.isSandbox,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'خطا در ایجاد رزرو جلسه منتورینگ' });
   }
 });
 

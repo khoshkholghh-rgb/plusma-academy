@@ -47,6 +47,11 @@ export function createDatabaseAdapter(dataDir) {
     parsed.courseQuestions = parsed.courseQuestions || [];
     // Phase 6: Corporate Academy -- userId -> [{courseId, assignedBy, assignedAt}].
     parsed.courseAssignments = parsed.courseAssignments || {};
+    // Phase 15: Mentor Marketplace -- backfill for any db.json created
+    // before this phase.
+    parsed.mentorProfiles = parsed.mentorProfiles || [];
+    parsed.mentorSessions = parsed.mentorSessions || [];
+
     // Phase 9: the talent pool used to be a hardcoded list of 3 fake
     // candidates shown to real employers. It is now always computed live
     // from real opted-in users with real evidence (see
