@@ -1,14 +1,33 @@
-import { ArrowLeft, Briefcase, CheckCircle2, FileText, MapPin, Search, Send, Sparkles } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { ArrowLeft, Award, Briefcase, CheckCircle2, FileText, MapPin, Search, Send, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MotionCard, Reveal } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
 import { apiFetch } from '../lib/api';
 import { usePageMeta } from '../lib/seo';
 
+interface EvidenceMatch {
+  matchPct: number | null;
+  basis: 'career-role' | 'none';
+  roleTitle?: string;
+}
+
 export function JobsPage() {
   const { id } = useParams<{ id: string }>();
-  const { jobs, resumeData, courses, addMyApplication } = useAcademy();
+  const { jobs, resumeData, courses, addMyApplication, user } = useAcademy();
+  const [evidenceMatch, setEvidenceMatch] = useState<EvidenceMatch | null>(null);
+
+  useEffect(() => {
+    setEvidenceMatch(null);
+    if (!id || !user) return;
+    let active = true;
+    apiFetch<EvidenceMatch>(`/api/jobs/${encodeURIComponent(id)}/evidence-match`).then((res) => {
+      if (active) setEvidenceMatch(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id, user]);
 
   const [query, setQuery] = useState('');
   const [cityFilter, setCityFilter] = useState('همه');
@@ -172,6 +191,12 @@ export function JobsPage() {
             <span className="px-3 py-1 rounded-lg bg-[var(--gold)]/20 text-[var(--gold)] font-bold">
               تطبیق مهارت شما: {match}٪
             </span>
+            {evidenceMatch?.matchPct !== null && evidenceMatch?.matchPct !== undefined && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--success)]/20 text-[var(--success)] font-bold">
+                <Award className="w-3.5 h-3.5" />
+                <span>تطبیق بر اساس شواهد واقعی دوره ها: {evidenceMatch.matchPct}٪</span>
+              </span>
+            )}
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold">{selectedJob.title}</h1>
           <div className="text-xs text-slate-300">{selectedJob.company} • اعتبار آگهی تا {selectedJob.validThrough}</div>
