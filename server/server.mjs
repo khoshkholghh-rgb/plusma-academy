@@ -9,6 +9,7 @@ import {
   hashPassword,
   requireAuth,
   requireRole,
+  setSessionValidator,
   signToken,
   verifyPassword,
   verifyToken,
@@ -43,6 +44,55 @@ fs.mkdirSync(LAB_SUBMISSIONS_DIR, { recursive: true });
 const dbAdapter = createDatabaseAdapter(DATA_DIR);
 let db = dbAdapter.loadJson();
 dbAdapter.initPgSchema().catch((err) => console.error('PG init warning:', err.message));
+
+// Phase 23: a login token is only really "signed out" once this check can
+// say so -- see the comment on setSessionValidator in auth.mjs. A token
+// with no jti (every non-login, special-purpose token this app issues) is
+// never routed through this at all.
+setSessionValidator((jti) => {
+  const session = (db.sessions || []).find((s) => s.id === jti);
+  return Boolean(session) && !session.revokedAt;
+});
+
+// A rough, honest device label parsed from the real User-Agent string --
+// never a guessed device model. Good enough for a person to recognize
+// "this is my phone" vs "this is my laptop" in a sessions list.
+function parseDeviceLabel(ua) {
+  const s = String(ua || '');
+  let os = 'دستگاه ناشناس';
+  if (/iphone/i.test(s)) os = 'آیفون';
+  else if (/ipad/i.test(s)) os = 'آیپد';
+  else if (/android/i.test(s)) os = 'اندروید';
+  else if (/windows/i.test(s)) os = 'ویندوز';
+  else if (/mac os/i.test(s)) os = 'مک';
+  else if (/linux/i.test(s)) os = 'لینوکس';
+  let browser = '';
+  if (/edg\//i.test(s)) browser = 'Edge';
+  else if (/chrome\//i.test(s)) browser = 'Chrome';
+  else if (/firefox\//i.test(s)) browser = 'Firefox';
+  else if (/safari\//i.test(s)) browser = 'Safari';
+  return browser ? `${os} • ${browser}` : os;
+}
+
+// Phase 23: one real session record per login (not per request). The
+// returned id becomes the token's `jti`, so revoking this record is what
+// actually invalidates that specific login everywhere, immediately.
+function createSession(userId, req) {
+  const ua = req.headers['user-agent'] || '';
+  const session = {
+    id: crypto.randomBytes(16).toString('hex'),
+    userId,
+    deviceLabel: parseDeviceLabel(ua),
+    userAgent: ua,
+    ip: req.ip || req.socket?.remoteAddress || '',
+    createdAt: new Date().toISOString(),
+    lastSeenAt: new Date().toISOString(),
+    revokedAt: null,
+  };
+  db.sessions = db.sessions || [];
+  db.sessions.push(session);
+  return session.id;
+}
 
 const authAttempts = new Map();
 function authRateLimit(req, res, next) {
@@ -641,6 +691,24 @@ app.use((_req, res, next) => {
 app.use(express.json({ limit: '5mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 
+// Phase 23: keeps each session's "آخرین فعالیت" honest -- touched on real
+// authenticated traffic, not a fake heartbeat. Throttled to at most once a
+// minute per session so an active user's every API call doesn't force a
+// disk write of db.json.
+const SESSION_TOUCH_THROTTLE_MS = 60 * 1000;
+app.use((req, _res, next) => {
+  const user = extractAuthUser(req);
+  if (user?.jti) {
+    const session = (db.sessions || []).find((s) => s.id === user.jti);
+    if (session && !session.revokedAt) {
+      const since = Date.now() - new Date(session.lastSeenAt).getTime();
+      session.lastSeenAt = new Date().toISOString();
+      if (since > SESSION_TOUCH_THROTTLE_MS) saveDb();
+    }
+  }
+  next();
+});
+
 // Health
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -687,7 +755,9 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
   if (!found || !verifyPassword(String(password || ''), found.passwordHash)) {
     return res.status(401).json({ error: 'ایمیل یا رمز عبور نادرست است.' });
   }
-  const token = signToken({ id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role });
+  const sessionId = createSession(found.id, req);
+  saveDb();
+  const token = signToken({ id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role, jti: sessionId });
   res.json({
     token,
     user: { id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role },
@@ -716,8 +786,9 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
     passwordHash: hashPassword(String(password)),
   };
   db.users.push(newUser);
+  const sessionId = createSession(newUser.id, req);
   saveDb();
-  const token = signToken({ id: newUser.id, name: newUser.name, email: newUser.email, phone: newUser.phone, role: newUser.role });
+  const token = signToken({ id: newUser.id, name: newUser.name, email: newUser.email, phone: newUser.phone, role: newUser.role, jti: sessionId });
   res.status(201).json({
     token,
     user: { id: newUser.id, name: newUser.name, email: newUser.email, phone: newUser.phone, role: newUser.role },
@@ -732,6 +803,63 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
     enrolledIds: db.enrollments[req.user.id] || [],
     lessonProgress: db.progress[req.user.id] || {},
   });
+});
+
+// Phase 23: revokes the session tied to the token the person is actually
+// logging out with, so a token that leaks after this point (e.g. from a
+// shared/public computer) is already dead, not just forgotten client-side.
+app.post('/api/auth/logout', requireAuth, (req, res) => {
+  if (req.user.jti) {
+    const session = (db.sessions || []).find((s) => s.id === req.user.jti);
+    if (session) {
+      session.revokedAt = new Date().toISOString();
+      saveDb();
+    }
+  }
+  res.json({ ok: true });
+});
+
+// ==================== Phase 23: Account Center + Device Management ====================
+// A real session list -- every row here came from an actual login
+// (createSession), never a fabricated placeholder device. Revoked sessions
+// are left out: "active sessions" means still-active.
+app.get('/api/me/sessions', requireAuth, (req, res) => {
+  const sessions = (db.sessions || [])
+    .filter((s) => s.userId === req.user.id && !s.revokedAt)
+    .sort((a, b) => new Date(b.lastSeenAt) - new Date(a.lastSeenAt))
+    .map((s) => ({
+      id: s.id,
+      deviceLabel: s.deviceLabel,
+      ip: s.ip,
+      createdAt: s.createdAt,
+      lastSeenAt: s.lastSeenAt,
+      current: s.id === req.user.jti,
+    }));
+  res.json({ sessions });
+});
+
+// Remote sign-out of one specific device/session. Ownership-checked --
+// a person can only revoke their own sessions.
+app.delete('/api/me/sessions/:id', requireAuth, (req, res) => {
+  const session = (db.sessions || []).find((s) => s.id === req.params.id && s.userId === req.user.id);
+  if (!session) return res.status(404).json({ error: 'نشستی با این مشخصات یافت نشد.' });
+  session.revokedAt = new Date().toISOString();
+  saveDb();
+  res.json({ ok: true });
+});
+
+// "خروج از سایر دستگاه‌ها" -- revokes every one of this user's other
+// active sessions in one action, keeping only the one making this request.
+app.post('/api/me/sessions/revoke-others', requireAuth, (req, res) => {
+  let count = 0;
+  for (const s of db.sessions || []) {
+    if (s.userId === req.user.id && !s.revokedAt && s.id !== req.user.jti) {
+      s.revokedAt = new Date().toISOString();
+      count += 1;
+    }
+  }
+  if (count > 0) saveDb();
+  res.json({ ok: true, revokedCount: count });
 });
 
 app.post('/api/auth/otp/send', authRateLimit, async (req, res) => {
@@ -771,10 +899,11 @@ app.post('/api/auth/otp/verify', authRateLimit, (req, res) => {
       passwordHash: hashPassword(crypto.randomBytes(16).toString('hex')),
     };
     db.users.push(found);
-    saveDb();
   }
 
-  const token = signToken({ id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role });
+  const sessionId = createSession(found.id, req);
+  saveDb();
+  const token = signToken({ id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role, jti: sessionId });
   res.json({
     token,
     user: { id: found.id, name: found.name, email: found.email, phone: found.phone || '', role: found.role },

@@ -674,6 +674,11 @@ export function createInitialDb() {
     // session confirmed, lab feedback given). Empty by default.
     notifications: [],
 
+    // Phase 23: Account Center + Device Management -- one real record per
+    // login (see createSession in server.mjs). Empty by default; never
+    // seeded with fake devices.
+    sessions: [],
+
     // Phase 5: per-course community Q&A -- empty by default, no seeded/fake posts.
     courseQuestions: [],
 

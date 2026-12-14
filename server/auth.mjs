@@ -35,6 +35,20 @@ export function signToken(payload, expiresInSec = 60 * 60 * 24 * 7) {
   return `${header}.${body}.${sig}`;
 }
 
+// Phase 23: Account Center + Device Management. The JWT itself stays
+// stateless (signature + expiry alone still decide "is this token well
+// formed"), but a login-issued token also carries a real session id
+// (`jti`) in its payload. This single injected check is how a session a
+// person revokes from "مدیریت دستگاه‌ها" actually stops working on its
+// very next request, without touching requireAuth/requireRole or any of
+// their ~100 call sites across server.mjs. A token with no `jti` (every
+// special-purpose token this app issues -- lesson-video streaming,
+// lab-submission links, etc.) is untouched by this check.
+let sessionValidator = null;
+export function setSessionValidator(fn) {
+  sessionValidator = fn;
+}
+
 export function verifyToken(token) {
   try {
     const parts = String(token || '').split('.');
@@ -44,6 +58,7 @@ export function verifyToken(token) {
     if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
+    if (payload.jti && sessionValidator && !sessionValidator(payload.jti)) return null;
     return payload;
   } catch {
     return null;

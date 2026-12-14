@@ -1,6 +1,7 @@
 import { ArrowLeft, Award, BookOpen, Briefcase, Building2, CheckCircle2, Compass, FileText, Layers, Lightbulb, ShoppingBag, Sparkles, TrendingUp, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AccountSecurityPanel } from '../components/AccountSecurityPanel';
 import { AuthGate } from '../components/AuthGate';
 import { Tilt3DCard } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
@@ -820,6 +821,8 @@ export function DashboardPage() {
           {orgJoinMsg && <p className="text-xs text-[var(--muted)]">{orgJoinMsg}</p>}
         </div>
       </div>
+
+      <AccountSecurityPanel />
     </div>
   );
 }
