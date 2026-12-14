@@ -52,6 +52,31 @@ function saveDb() {
   dbAdapter.saveJson(db);
 }
 
+// Certificate verification (GET /api/certificates/verify/:code) is a public trust
+// feature -- a code must uniquely identify one certificate, or verifying it
+// can surface a different, unrelated person's name and course. The old
+// generator (`Math.floor(2000 + Math.random() * 7999)`) drew from only
+// ~8000 values with no uniqueness check, so collisions were a near-certainty
+// well before 100 real certificates existed. Always pick the next free
+// number in sequence instead -- guaranteed unique, and still falls back to
+// retrying with a fresh random candidate in the (practically unreachable)
+// case the sequence number is somehow already taken.
+function generateUniqueCertificateCode() {
+  const existing = new Set((db.certificates || []).map((c) => c.code));
+  let maxSeq = 1000;
+  existing.forEach((code) => {
+    const match = /^PA-1405-(\d+)$/.exec(code || '');
+    if (match) maxSeq = Math.max(maxSeq, Number(match[1]));
+  });
+  let candidate = `PA-1405-${maxSeq + 1}`;
+  let attempts = 0;
+  while (existing.has(candidate) && attempts < 20) {
+    candidate = `PA-1405-${maxSeq + 1 + Math.floor(Math.random() * 10000)}`;
+    attempts += 1;
+  }
+  return candidate;
+}
+
 // ==================== Phase 1: Plusma Skill Graph helpers ====================
 function slugifyUsername(input) {
   const base = String(input || '')
@@ -230,13 +255,79 @@ const storage = multer.diskStorage({
   },
 });
 
+// /uploads is served statically (express.static below), so any file type
+// accepted here is directly reachable by URL. Restrict to real media types
+// only -- SVG is deliberately excluded even though it is an "image" mimetype,
+// since an SVG can embed <script> and would execute as stored XSS on this
+// origin (where the auth token lives in localStorage). Both the claimed
+// mimetype and the file extension must agree with the same category, so a
+// file can't slip through by spoofing one but not the other.
+const ALLOWED_MEDIA_TYPES = {
+  image: { mimePrefix: 'image/', extensions: ['.jpg', '.jpeg', '.png', '.gif', '.webp'] },
+  audio: { mimePrefix: 'audio/', extensions: ['.mp3', '.wav', '.ogg', '.m4a', '.aac'] },
+  video: { mimePrefix: 'video/', extensions: ['.mp4', '.webm', '.mov', '.m4v'] },
+};
+
+function mediaUploadFileFilter(_req, file, cb) {
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+  const matches = Object.values(ALLOWED_MEDIA_TYPES).some(
+    (category) => mime.startsWith(category.mimePrefix) && category.extensions.includes(ext)
+  );
+  if (!matches) {
+    const err = new Error('فقط فایل های تصویر، صوت یا ویدئوی مجاز (jpg, png, gif, webp, mp3, wav, mp4, webm, ...) قابل بارگذاری هستند.');
+    err.isClientValidationError = true;
+    return cb(err);
+  }
+  cb(null, true);
+}
+
 const upload = multer({
   storage,
   limits: { fileSize: 200 * 1024 * 1024 },
+  fileFilter: mediaUploadFileFilter,
 });
 
+// Allowed cross-origin callers for the API. Auth here is a Bearer token
+// from localStorage, not a cookie, so an open CORS policy can't be used to
+// silently ride a logged-in user's session the way cookie-based CSRF would
+// -- a third-party page still can't read another origin's localStorage.
+// Still, restrict to known origins rather than reflecting every Origin
+// header, as least-privilege default; override via ACADEMY_ALLOWED_ORIGINS
+// (comma-separated) if another origin genuinely needs direct API access.
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://academy.plusmaco.ir',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+];
+const ALLOWED_ORIGINS = (process.env.ACADEMY_ALLOWED_ORIGINS
+  ? process.env.ACADEMY_ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+  : DEFAULT_ALLOWED_ORIGINS);
+
 const app = express();
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, cb) {
+      // No Origin header (same-origin requests, curl, server-to-server,
+      // health checks) is always allowed; it's cross-origin browser
+      // requests this is meant to restrict.
+      if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+      const err = new Error('این خاستگاه مجاز به دسترسی نیست.');
+      err.isClientValidationError = true;
+      err.statusCode = 403;
+      cb(err);
+    },
+  })
+);
+// Baseline security headers on every response. Most importantly
+// X-Content-Type-Options, so a browser never MIME-sniffs a file under
+// /uploads into executing as HTML regardless of its real Content-Type.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 app.use(express.json({ limit: '5mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 
@@ -295,7 +386,7 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
   });
 });
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', authRateLimit, (req, res) => {
   const { name, email, password, role, phone } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!name?.trim() || !cleanEmail || String(password || '').length < 6) {
@@ -732,7 +823,7 @@ app.post('/api/lms/courses/:id/submit-quiz', (req, res) => {
 
   let issuedCert = null;
   if (passed) {
-    const code = `PA-1405-${Math.floor(2000 + Math.random() * 7999)}`;
+    const code = generateUniqueCertificateCode();
     issuedCert = {
       code,
       userId: user?.id || null,
@@ -1558,7 +1649,15 @@ app.delete('/api/videos/:id', requireRole('admin'), (req, res) => {
 });
 
 app.post('/api/certificates', requireRole('admin'), (req, res) => {
-  const cert = { ...req.body, code: String(req.body?.code || '').trim().toUpperCase() };
+  const code = String(req.body?.code || '').trim().toUpperCase();
+  if (!code) return res.status(400).json({ error: 'کد گواهینامه الزامی است.' });
+  // A duplicate code would make GET /api/certificates/verify return the
+  // wrong person's certificate (it looks up the first match) -- the whole
+  // point of that endpoint is proving who a code really belongs to.
+  if ((db.certificates || []).some((c) => c.code === code)) {
+    return res.status(409).json({ error: 'این کد گواهینامه قبلا استفاده شده است.' });
+  }
+  const cert = { ...req.body, code };
   db.certificates.unshift(cert);
   saveDb();
   res.status(201).json({ certificate: cert });
@@ -1577,6 +1676,42 @@ app.put('/api/settings', requireRole('admin'), (req, res) => {
   db.siteSettings = { ...db.siteSettings, ...req.body };
   saveDb();
   res.json({ siteSettings: db.siteSettings });
+});
+
+// 404 for any unmatched /api route -- keep the JSON shape consistent instead
+// of falling through to Express's default HTML 404 page.
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'مسیر درخواستی یافت نشد.' });
+});
+
+// Centralized error handler (must be registered last). Without this, an
+// error passed to next() -- e.g. multer's fileFilter rejection, or a bad
+// JSON body from express.json() -- falls through to Express's default
+// handler, which in a non-production NODE_ENV echoes the error's stack
+// trace back in the HTML response. Always log server-side and always
+// return a plain JSON message to the client, with no stack trace, status
+// text, or other internal detail, regardless of environment.
+// eslint-disable-next-line no-unused-vars
+app.use((err, _req, res, _next) => {
+  console.error('Unhandled request error:', err);
+  if (res.headersSent) return;
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    return res.status(413).json({ error: 'حجم درخواست بیش از حد مجاز است.' });
+  }
+  if (err?.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: 'حجم فایل بیش از حد مجاز (۲۰۰ مگابایت) است.' });
+  }
+  if (err instanceof SyntaxError && err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'بدنه درخواست معتبر نیست.' });
+  }
+  // A deliberately thrown, user-facing validation error (e.g. multer's
+  // fileFilter rejection above) is marked explicitly -- safe to return its
+  // message as-is, as 400. Anything else is an unexpected error: never
+  // echo its message or stack back to the client.
+  if (err?.isClientValidationError) {
+    return res.status(err.statusCode || 400).json({ error: err.message });
+  }
+  res.status(500).json({ error: 'خطای غیرمنتظره سرور رخ داد.' });
 });
 
 app.listen(PORT, HOST, () => {
