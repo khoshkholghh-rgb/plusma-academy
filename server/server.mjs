@@ -75,6 +75,49 @@ function grantCourseEntitlements(userId, courseIds, source, sourceRef) {
   }
 }
 
+// Phase 17: Order domain. Every paid order gets a real, sequential invoice
+// number stamped once -- the order record itself IS the invoice (no
+// separate table), so "my invoices" is just "my paid orders".
+function nextInvoiceNumber() {
+  const existing = (db.orders || []).map((o) => o.invoiceNumber).filter(Boolean);
+  let maxSeq = 0;
+  existing.forEach((num) => {
+    const match = /^INV-1405-(\d+)$/.exec(num || '');
+    if (match) maxSeq = Math.max(maxSeq, Number(match[1]));
+  });
+  return `INV-1405-${String(maxSeq + 1).padStart(5, '0')}`;
+}
+
+// A non-course entitlement (currently just mentor sessions) still goes
+// through the same append-only audit log as course access, so "why does
+// this user have this" always has one real answer regardless of product
+// type -- see "Source همیشه قابل Audit باشد" in the spec.
+function grantEntitlement(userId, { type, refId, source, sourceRef }) {
+  if (!userId || !refId) return;
+  db.entitlements.push({
+    id: `ent-${Date.now()}-${refId}`,
+    userId,
+    type,
+    refId,
+    source,
+    sourceRef,
+    grantedAt: new Date().toISOString(),
+  });
+}
+
+// Revoking is the mirror of granting: an append-only log entry, never a
+// deletion of the original grant -- so a refund never erases the history
+// of what happened, only marks it reversed.
+function revokeEntitlements(userId, predicate, revokedBy) {
+  const revokedAt = new Date().toISOString();
+  (db.entitlements || [])
+    .filter((e) => e.userId === userId && !e.revokedAt && predicate(e))
+    .forEach((e) => {
+      e.revokedAt = revokedAt;
+      e.revokedBy = revokedBy;
+    });
+}
+
 // Certificate verification (GET /api/certificates/verify/:code) is a public trust
 // feature -- a code must uniquely identify one certificate, or verifying it
 // can surface a different, unrelated person's name and course. The old
@@ -745,6 +788,12 @@ app.post('/api/payments/checkout', async (req, res) => {
     });
 
     const orderToken = crypto.randomBytes(24).toString('hex');
+    // Phase 17: a real line-item breakdown for the invoice. Purely additive
+    // alongside courseIds/packageId above -- nothing that reads those
+    // legacy fields changes.
+    const items = pkg
+      ? [{ type: 'package', refId: pkg.id, title: pkg.title, unitPriceToman: chargeAmount, qty: 1 }]
+      : selected.map((c) => ({ type: 'course', refId: c.id, title: c.title, unitPriceToman: Number(c.priceNum) || 0, qty: 1 }));
     const order = {
       id: orderId,
       userId: user?.id || null,
@@ -754,6 +803,7 @@ app.post('/api/payments/checkout', async (req, res) => {
       mode: mode || 'حضوری',
       courseIds: selected.map((c) => c.id),
       packageId: pkg ? pkg.id : undefined,
+      items,
       subtotal,
       discountPercent: pct,
       totalAmount,
@@ -826,6 +876,7 @@ app.post('/api/payments/verify', async (req, res) => {
     order.status = 'paid';
     order.refId = result.refId;
     order.paidAt = new Date().toISOString();
+    order.invoiceNumber = nextInvoiceNumber();
 
     if (order.kind === 'mentor-session') {
       const session = (db.mentorSessions || []).find((s) => s.id === order.mentorSessionId);
@@ -839,12 +890,20 @@ app.post('/api/payments/verify', async (req, res) => {
           delete slot.heldBy;
           delete slot.heldAt;
         }
+        // Phase 17: mentor sessions now feed the same cross-product
+        // entitlement log as course/package purchases.
+        grantEntitlement(session.studentId, {
+          type: 'mentor-session',
+          refId: session.id,
+          source: 'direct_purchase',
+          sourceRef: order.id,
+        });
       }
       saveDb();
       return res.json({
         verified: true,
         kind: 'mentor-session',
-        order: { id: order.id, status: order.status },
+        order: { id: order.id, status: order.status, invoiceNumber: order.invoiceNumber },
         refId: result.refId,
         session: session ? { id: session.id, startsAt: session.startsAt, mentorName: session.mentorName } : null,
       });
@@ -873,12 +932,117 @@ app.post('/api/payments/verify', async (req, res) => {
 
     res.json({
       verified: true,
-      order: { id: order.id, status: order.status, packageId: order.packageId, courseIds: order.courseIds },
+      order: {
+        id: order.id,
+        status: order.status,
+        packageId: order.packageId,
+        courseIds: order.courseIds,
+        invoiceNumber: order.invoiceNumber,
+      },
       refId: result.refId,
     });
   } catch (err) {
     res.status(500).json({ error: err.message || 'خطا در تایید پرداخت' });
   }
+});
+
+// Phase 17: a user's own orders ARE their invoices -- no separate table.
+// Includes a live refundEligible flag and any existing refund-request
+// status so the dashboard can render the right action per order.
+app.get('/api/me/orders', requireAuth, (req, res) => {
+  const myOrders = (db.orders || [])
+    .filter((o) => o.userId === req.user.id)
+    .map((o) => {
+      const refundRequest = (db.refundRequests || []).find((r) => r.orderId === o.id);
+      return {
+        id: o.id,
+        invoiceNumber: o.invoiceNumber || null,
+        items: o.items || [],
+        totalAmount: o.totalAmount,
+        status: o.status,
+        createdAt: o.createdAt,
+        paidAt: o.paidAt || null,
+        refundEligible: o.status === 'paid' && !refundRequest,
+        refundRequest: refundRequest ? { id: refundRequest.id, status: refundRequest.status } : null,
+      };
+    });
+  res.json({ orders: myOrders });
+});
+
+// Phase 17: Refund domain. No payment gateway here exposes a real refund
+// API (Zarinpal/Zibal), so this never claims to return money
+// automatically -- it only records the request and, once an admin marks
+// it refunded, revokes the access that order granted. The money itself
+// moves outside this system (bank transfer), which the admin UI states
+// explicitly.
+app.post('/api/me/orders/:id/refund-request', requireAuth, (req, res) => {
+  const order = (db.orders || []).find((o) => o.id === req.params.id && o.userId === req.user.id);
+  if (!order) return res.status(404).json({ error: 'سفارش یافت نشد.' });
+  if (order.status !== 'paid') {
+    return res.status(409).json({ error: 'فقط سفارش های پرداخت شده قابل درخواست بازگشت وجه هستند.' });
+  }
+  if ((db.refundRequests || []).some((r) => r.orderId === order.id)) {
+    return res.status(409).json({ error: 'برای این سفارش قبلا درخواست بازگشت وجه ثبت شده است.' });
+  }
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) return res.status(400).json({ error: 'دلیل درخواست بازگشت وجه الزامی است.' });
+  const request = {
+    id: `rr-${Date.now()}`,
+    orderId: order.id,
+    userId: req.user.id,
+    amountToman: order.totalAmount,
+    reason,
+    status: 'در انتظار بررسی',
+    requestedAt: new Date().toISOString(),
+  };
+  db.refundRequests.unshift(request);
+  saveDb();
+  res.status(201).json({ refundRequest: request });
+});
+
+app.get('/api/admin/refund-requests', requireRole('admin'), (_req, res) => {
+  const requests = (db.refundRequests || []).map((r) => {
+    const order = (db.orders || []).find((o) => o.id === r.orderId);
+    return { ...r, order: order ? { id: order.id, invoiceNumber: order.invoiceNumber, items: order.items || [] } : null };
+  });
+  res.json({ refundRequests: requests });
+});
+
+app.patch('/api/admin/refund-requests/:id', requireRole('admin'), (req, res) => {
+  const request = (db.refundRequests || []).find((r) => r.id === req.params.id);
+  if (!request) return res.status(404).json({ error: 'درخواست یافت نشد.' });
+  const { status, adminNote } = req.body || {};
+  const validStatuses = ['تایید شده', 'رد شده', 'بازگشت داده شده'];
+  if (!validStatuses.includes(status)) {
+    return res.status(400).json({ error: 'وضعیت نامعتبر است.' });
+  }
+
+  if (status === 'بازگشت داده شده' && request.status !== 'بازگشت داده شده') {
+    const order = (db.orders || []).find((o) => o.id === request.orderId);
+    if (order) {
+      // Revoke exactly what this order granted -- courses/package access,
+      // or the mentor session itself -- and mark the order refunded.
+      if (order.courseIds?.length) {
+        db.enrollments[order.userId] = (db.enrollments[order.userId] || []).filter(
+          (id) => !order.courseIds.includes(id)
+        );
+        revokeEntitlements(order.userId, (e) => e.sourceRef === (order.packageId || order.id), req.user.id);
+      }
+      if (order.kind === 'mentor-session' && order.mentorSessionId) {
+        const session = (db.mentorSessions || []).find((s) => s.id === order.mentorSessionId);
+        if (session) session.status = 'cancelled';
+        revokeEntitlements(order.userId, (e) => e.refId === order.mentorSessionId, req.user.id);
+      }
+      order.status = 'refunded';
+    }
+  }
+
+  request.status = status;
+  request.adminNote = String(adminNote || '').trim();
+  request.decidedAt = new Date().toISOString();
+  request.decidedBy = req.user.id;
+  saveDb();
+  res.json({ refundRequest: request });
 });
 
 // ==================== MENTOR MARKETPLACE (Phase 15) ====================
@@ -1106,6 +1270,15 @@ app.post('/api/mentors/:instructorId/book', requireAuth, async (req, res) => {
       phone: req.user.phone || '',
       kind: 'mentor-session',
       mentorSessionId: sessionId,
+      items: [
+        {
+          type: 'mentor-session',
+          refId: sessionId,
+          title: `جلسه منتورینگ با ${profile.instructorName}`,
+          unitPriceToman: profile.sessionPriceToman,
+          qty: 1,
+        },
+      ],
       totalAmount: profile.sessionPriceToman,
       provider: gw.provider,
       authority: gw.authority,
