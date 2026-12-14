@@ -65,3 +65,25 @@ jobs:
           rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:/opt/plusma-academy/dist/"
           rsync -rlptc --chmod=D755,F644 --exclude 'node_modules' --exclude 'data' -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
           echo "منتشر شد: $(git rev-parse --short HEAD)"
+
+      - name: نصب وابستگی‌های بک‌اند، ری‌استارت سرویس و بررسی سلامت
+        if: steps.ssh.outputs.ready == '1' && !inputs.dry_run
+        env:
+          HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+        run: |
+          E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          $E "plusma-academy@$HOST" '
+            set -e
+            cd /opt/plusma-academy/server
+            npm ci --omit=dev --no-audit --no-fund
+            sudo -n systemctl restart plusma-academy-api
+            for i in $(seq 1 10); do
+              sleep 2
+              if curl -sf http://127.0.0.1:4100/api/health >/dev/null; then
+                echo "health check OK after restart"
+                exit 0
+              fi
+            done
+            echo "health check FAILED after restart" >&2
+            exit 1
+          '
