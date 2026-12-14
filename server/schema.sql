@@ -174,9 +174,13 @@ CREATE TABLE IF NOT EXISTS professional_profiles (
   avatar_url TEXT NOT NULL DEFAULT '',
   links JSONB NOT NULL DEFAULT '{}'::jsonb,
   visibility JSONB NOT NULL DEFAULT '{}'::jsonb,
+  -- Phase 3: user-submitted real evidence items (Plusma Lab portfolio). Each item:
+  -- { id, title, description, link, courseId, createdAt }. No generated/fake entries.
+  portfolio_items JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE IF EXISTS professional_profiles ADD COLUMN IF NOT EXISTS portfolio_items JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 -- Assessment model (schema-ready for Phase 2+; not exposed in production
 -- navigation yet per the "no feature without a real backend shown as
