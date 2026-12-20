@@ -240,10 +240,11 @@ export function AuthGate({
               <div>
                 <label className="block text-xs font-bold mb-1">نام کاربری یا ایمیل</label>
                 <input
+                  name="username"
                   type="text"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Amir"
                   dir="ltr"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm font-mono"
                   required
