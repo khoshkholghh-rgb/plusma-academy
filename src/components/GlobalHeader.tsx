@@ -1,7 +1,7 @@
-import { Menu, Moon, Settings, ShoppingBag, Sun, User, X } from 'lucide-react';
+import { ChevronDown, Menu, Moon, Settings, ShoppingBag, Sun, User, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
-import { GLOBAL_NAV_LINKS } from '../data/academyData';
 import { NotificationBell } from './NotificationBell';
 
 interface GlobalHeaderProps {
@@ -10,23 +10,76 @@ interface GlobalHeaderProps {
   globalBtnRef: React.RefObject<HTMLButtonElement | null>;
 }
 
+const ECO_ITEMS = [
+  { code: 'PQ', color: '#E11D2E', title: 'پلاسما کنترل کیفیت', desc: 'بازرسی مستقل و تضمین کیفیت ساخت', href: 'https://qc.plusmaco.ir/' },
+  { code: 'PE', color: '#C81E2E', title: 'پلاسما فنی مهندسی', desc: 'طراحی ، مدیریت پروژه و مهندسی هزینه', href: 'https://eng.plusmaco.ir/' },
+  { code: 'PT', color: '#0284C7', title: 'پلاسما تک', desc: 'نرم افزار ، داده و هوش مصنوعی زیست بوم', href: 'https://tec.plusmaco.ir/' },
+  { code: 'PF', color: '#0D9488', title: 'پلاسما فایننس', desc: 'مالی ، حسابداری و ساختاردهی سرمایه', href: 'https://finance.plusmaco.ir/' },
+  { code: 'PB', color: '#6F2D8D', title: 'پلاسما بیزینس', desc: 'توسعه کسب و کار و زنجیره تامین', href: 'https://business.plusmaco.ir/' },
+  { code: 'PC', color: '#8B9A2B', title: 'پلاسما کلینیک', desc: 'عارضه یابی و مشاوره رشد سازمانی', href: 'https://clinic.plusmaco.ir/' },
+  { code: 'PA', color: '#F7931E', title: 'پلاسما آکادمی', desc: 'آموزش تخصصی و تربیت نیروی فنی', href: 'https://academy.plusmaco.ir/', active: true },
+  { code: 'PM', color: '#D61F69', title: 'پلاسما تریبون', desc: 'رسانه تخصصی و تحلیل صنعت ساختمان', href: 'https://tribune.plusmaco.ir/' },
+  { code: 'PBr', color: '#D9735B', title: 'پلاسما برندینگ', desc: 'برندسازی و بازاریابی تخصصی صنعت', href: 'https://branding.plusmaco.ir/' },
+  { code: 'PH', color: '#2EA44F', title: 'پلاسما هوم', desc: 'راهکارهای هوشمند خانه و بهره برداری', href: 'https://home.plusmaco.ir/' },
+];
+
+const PRODUCT_ITEMS = [
+  { title: 'همه محصولات', desc: 'هاب و مقایسه ابزارهای هوشمند', href: 'https://plusmaco.ir/products/', badge: '' },
+  { title: 'تدبیر', desc: 'برآورد ، امکان سنجی و تصمیم ساخت', href: 'https://plusmaco.ir/products/tasmim-yar/', badge: 'فعال', live: true },
+  { title: 'تدوین', desc: 'دستیار هوشمند حقوقی و قرارداد', href: 'https://plusmaco.ir/products/gharardad-yar/', badge: 'فعال', live: true },
+  { title: 'دانا', desc: 'دستیار هوشمند قوانین و مقررات', href: 'https://plusmaco.ir/products/qanun-yar/', badge: 'فعال', live: true },
+  { title: 'بردار', desc: 'مدیریت پروژه و پیمانکاری', href: 'https://bordar.plusmaco.ir/', badge: 'فعال', live: true },
+  { title: 'مدار هوشمند', desc: 'مرکز فرماندهی سازمان و پروژه ها', href: 'https://plusmaco.ir/products/madar/', badge: 'به زودی', live: false },
+];
+
+const SOLUTION_ITEMS = [
+  { title: 'کارفرمایان', desc: 'تصمیم گیری ، کنترل کیفیت و کاهش ریسک', href: 'https://plusmaco.ir/solutions/builders/' },
+  { title: 'شرکت ها و سازمان ها', desc: 'یکپارچگی مالی ، فنی و چابک سازی', href: 'https://plusmaco.ir/solutions/construction-companies/' },
+  { title: 'متخصصان', desc: 'ابزارهای هوشمند اجرا ، آموزش و رشد', href: 'https://plusmaco.ir/solutions/project-managers/' },
+  { title: 'همه راهکارها', desc: 'مسیرهای کامل بر اساس نقش شما', href: 'https://plusmaco.ir/solutions/' },
+];
+
+type DropdownKey = 'eco' | 'products' | 'solutions' | null;
+
 export function GlobalHeader({
   mobileMenuOpen,
   onToggleMobileMenu,
   globalBtnRef,
 }: GlobalHeaderProps) {
   const { isDark, toggleTheme, cartIds, setCartOpen, user, logout } = useAcademy();
+  const [openDd, setOpenDd] = useState<DropdownKey>(null);
+  const [mobileGroup, setMobileGroup] = useState<DropdownKey>(null);
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenDd(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenDd(null);
+    };
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  const toggleDd = (key: Exclude<DropdownKey, null>) => {
+    setOpenDd((prev) => (prev === key ? null : key));
+  };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--card)]/95 backdrop-blur">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[68px] lg:h-[78px] flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 px-3 sm:px-5 pt-3">
+      <div className="max-w-[1280px] mx-auto px-3.5 sm:px-5 min-h-[66px] lg:min-h-[72px] rounded-[20px] bg-[var(--card)]/90 backdrop-blur-md border border-[#1C75BC]/25 dark:border-[#5FD3E0]/25 shadow-[0_14px_34px_-16px_rgba(11,44,69,0.32)] dark:shadow-[0_16px_38px_-16px_rgba(0,0,0,0.58)] flex items-center justify-between gap-3">
         {/* Parent Brand Logo -> https://plusmaco.ir/ */}
         <a
           href="https://plusmaco.ir/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-3 shrink-0 rounded-lg p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-          aria-label="خانه اصلی پلاسما"
+          className="flex items-center gap-2.5 shrink-0 rounded-lg p-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+          aria-label="پلاسما ، صفحه اصلی"
         >
           <picture className={isDark ? 'hidden' : 'block'}>
             <source type="image/webp" srcSet="/img/logo-plusma.webp" />
@@ -35,7 +88,7 @@ export function GlobalHeader({
               alt="لوگوی پلاسما"
               width={945}
               height={328}
-              className="h-8 lg:h-9 w-auto object-contain"
+              className="h-9 lg:h-11 w-auto object-contain"
             />
           </picture>
           <picture className={isDark ? 'block' : 'hidden'}>
@@ -45,38 +98,124 @@ export function GlobalHeader({
               alt="لوگوی پلاسما"
               width={945}
               height={328}
-              className="h-8 lg:h-9 w-auto object-contain"
+              className="h-9 lg:h-11 w-auto object-contain"
             />
           </picture>
-          <span className="hidden xl:block text-[11px] text-[var(--muted)] border-r border-[var(--border)] pr-2.5">
-            اکوسیستم ساخت و کسب و کار
-          </span>
         </a>
 
-        {/* Global Desktop Navigation */}
-        <nav aria-label="منوی اصلی پلاسما" className="hidden lg:flex items-center gap-1 text-[14px]">
-          {GLOBAL_NAV_LINKS.map((item) =>
-            item.active ? (
-              <Link
-                key={item.label}
-                to="/"
-                aria-current="page"
-                className="px-3 py-1.5 rounded-lg font-bold text-[var(--primary)] bg-[var(--primary)]/10"
-              >
-                {item.label}
-              </Link>
-            ) : (
-              <a
-                key={item.label}
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--fg)] hover:bg-[var(--bg)] transition"
-              >
-                {item.label}
-              </a>
-            )
-          )}
+        {/* Global Desktop Navigation (aligned with plusmaco.ir) */}
+        <nav ref={navRef} aria-label="منوی اصلی" className="hidden lg:flex items-center gap-5 text-[14.5px] font-medium whitespace-nowrap">
+          {/* اکوسیستم */}
+          <div className="relative flex items-center">
+            <button
+              type="button"
+              onClick={() => toggleDd('eco')}
+              aria-expanded={openDd === 'eco'}
+              className="flex items-center gap-1.5 py-2 text-[var(--muted)] hover:text-[var(--primary)] transition cursor-pointer"
+            >
+              <span>اکوسیستم</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openDd === 'eco' ? 'rotate-180' : ''}`} />
+            </button>
+            {openDd === 'eco' && (
+              <div className="absolute top-[calc(100%+12px)] right-1/2 translate-x-1/2 w-[620px] p-2.5 rounded-[20px] bg-[var(--card)] border border-[var(--border)] shadow-2xl z-50 grid grid-cols-2 gap-1.5 whitespace-normal">
+                {ECO_ITEMS.map((co) => (
+                  <a
+                    key={co.code}
+                    href={co.href}
+                    onClick={() => setOpenDd(null)}
+                    aria-current={co.active ? 'page' : undefined}
+                    className={`grid grid-cols-[40px_minmax(0,1fr)] items-center gap-3 p-2 rounded-[14px] transition ${
+                      co.active ? 'bg-[var(--bg)] ring-1 ring-[var(--primary)]/40' : 'hover:bg-[var(--bg)]'
+                    }`}
+                  >
+                    <span
+                      dir="ltr"
+                      style={{ color: co.color, borderColor: `${co.color}66`, backgroundColor: `${co.color}18` }}
+                      className="w-10 h-10 rounded-xl inline-flex items-center justify-center text-xs font-black border"
+                    >
+                      {co.code}
+                    </span>
+                    <span className="flex flex-col gap-0.5 min-w-0">
+                      <strong className="text-[13px] font-extrabold text-[var(--fg)] leading-snug">{co.title}</strong>
+                      <span className="text-[11.5px] text-[var(--muted)] leading-snug truncate">{co.desc}</span>
+                    </span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* محصولات */}
+          <div className="relative flex items-center">
+            <button
+              type="button"
+              onClick={() => toggleDd('products')}
+              aria-expanded={openDd === 'products'}
+              className="flex items-center gap-1.5 py-2 text-[var(--muted)] hover:text-[var(--primary)] transition cursor-pointer"
+            >
+              <span>محصولات</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openDd === 'products' ? 'rotate-180' : ''}`} />
+            </button>
+            {openDd === 'products' && (
+              <div className="absolute top-[calc(100%+12px)] right-1/2 translate-x-1/2 w-[380px] p-2.5 rounded-[20px] bg-[var(--card)] border border-[var(--border)] shadow-2xl z-50 flex flex-col gap-1 whitespace-normal">
+                {PRODUCT_ITEMS.map((prod) => (
+                  <a
+                    key={prod.title}
+                    href={prod.href}
+                    onClick={() => setOpenDd(null)}
+                    className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-2.5 p-2.5 rounded-[14px] hover:bg-[var(--bg)] transition"
+                  >
+                    <span className="font-black text-[13.5px] text-[#1C75BC] dark:text-[#6FD3DC]">{prod.title}</span>
+                    <span className="text-[12px] text-[var(--muted)] leading-snug">{prod.desc}</span>
+                    {prod.badge && (
+                      <span
+                        className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full whitespace-nowrap ${
+                          prod.live ? 'text-[#0B6A4A] bg-[#DDF5EA]' : 'text-[#0B5F70] bg-[#DDF6FA]'
+                        }`}
+                      >
+                        {prod.badge}
+                      </span>
+                    )}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* راهکارها */}
+          <div className="relative flex items-center">
+            <button
+              type="button"
+              onClick={() => toggleDd('solutions')}
+              aria-expanded={openDd === 'solutions'}
+              className="flex items-center gap-1.5 py-2 text-[var(--muted)] hover:text-[var(--primary)] transition cursor-pointer"
+            >
+              <span>راهکارها</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${openDd === 'solutions' ? 'rotate-180' : ''}`} />
+            </button>
+            {openDd === 'solutions' && (
+              <div className="absolute top-[calc(100%+12px)] right-1/2 translate-x-1/2 w-[340px] p-2.5 rounded-[20px] bg-[var(--card)] border border-[var(--border)] shadow-2xl z-50 flex flex-col gap-1 whitespace-normal">
+                {SOLUTION_ITEMS.map((sol) => (
+                  <a
+                    key={sol.title}
+                    href={sol.href}
+                    onClick={() => setOpenDd(null)}
+                    className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-2.5 p-2.5 rounded-[14px] hover:bg-[var(--bg)] transition"
+                  >
+                    <span className="font-black text-[13px] text-[#1C75BC] dark:text-[#6FD3DC]">{sol.title}</span>
+                    <span className="text-[12px] text-[var(--muted)] leading-snug">{sol.desc}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <a href="https://plusmaco.ir/about/" className="py-2 text-[var(--muted)] hover:text-[var(--primary)] transition">
+            فلسفه پلاسما
+          </a>
+          <a href="https://plusmaco.ir/contact/" className="py-2 text-[var(--muted)] hover:text-[var(--primary)] transition">
+            تماس و همکاری
+          </a>
         </nav>
 
         {/* Actions */}
@@ -137,10 +276,8 @@ export function GlobalHeader({
           </button>
 
           <a
-            href="https://plusmaco.ir/cooperation/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden md:inline-flex items-center justify-center px-4 py-2 text-xs font-bold rounded-[14px] bg-[var(--navy)] text-white hover:opacity-90 transition"
+            href="https://plusmaco.ir/contact/"
+            className="hidden md:inline-flex items-center justify-center px-4 py-2.5 text-xs font-bold rounded-[14px] bg-[#0B388C] text-white hover:opacity-90 transition whitespace-nowrap"
           >
             همکاری با پلاسما
           </a>
@@ -163,30 +300,85 @@ export function GlobalHeader({
       {mobileMenuOpen && (
         <div
           id="global-mobile-drawer"
-          className="lg:hidden border-t border-[var(--border)] bg-[var(--card)] px-4 py-3 space-y-1 text-sm"
+          className="lg:hidden max-w-[1280px] mx-auto mt-2 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 space-y-1 text-sm shadow-xl"
         >
-          {GLOBAL_NAV_LINKS.map((item) =>
-            item.active ? (
-              <Link
-                key={item.label}
-                to="/"
-                onClick={onToggleMobileMenu}
-                className="block px-3 py-2 rounded-lg font-bold text-[var(--primary)] bg-[var(--primary)]/10"
-              >
-                {item.label}
-              </Link>
-            ) : (
-              <a
-                key={item.label}
-                href={item.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block px-3 py-2 rounded-lg text-[var(--fg)] hover:bg-[var(--bg)]"
-              >
-                {item.label}
-              </a>
-            )
+          <button
+            type="button"
+            onClick={() => setMobileGroup((g) => (g === 'eco' ? null : 'eco'))}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-bold text-[var(--fg)] hover:bg-[var(--bg)]"
+          >
+            <span>اکوسیستم</span>
+            <ChevronDown className={`w-4 h-4 transition-transform ${mobileGroup === 'eco' ? 'rotate-180' : ''}`} />
+          </button>
+          {mobileGroup === 'eco' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pr-3 pb-2">
+              {ECO_ITEMS.map((co) => (
+                <a
+                  key={co.code}
+                  href={co.href}
+                  onClick={onToggleMobileMenu}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)] hover:bg-[var(--bg)]"
+                >
+                  {co.title}
+                </a>
+              ))}
+            </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => setMobileGroup((g) => (g === 'products' ? null : 'products'))}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-bold text-[var(--fg)] hover:bg-[var(--bg)]"
+          >
+            <span>محصولات</span>
+            <ChevronDown className={`w-4 h-4 transition-transform ${mobileGroup === 'products' ? 'rotate-180' : ''}`} />
+          </button>
+          {mobileGroup === 'products' && (
+            <div className="space-y-1 pr-3 pb-2">
+              {PRODUCT_ITEMS.map((prod) => (
+                <a
+                  key={prod.title}
+                  href={prod.href}
+                  onClick={onToggleMobileMenu}
+                  className="flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)] hover:bg-[var(--bg)]"
+                >
+                  <span>{prod.title}</span>
+                  {prod.badge && <span className="text-[10px] font-bold">{prod.badge}</span>}
+                </a>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setMobileGroup((g) => (g === 'solutions' ? null : 'solutions'))}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-bold text-[var(--fg)] hover:bg-[var(--bg)]"
+          >
+            <span>راهکارها</span>
+            <ChevronDown className={`w-4 h-4 transition-transform ${mobileGroup === 'solutions' ? 'rotate-180' : ''}`} />
+          </button>
+          {mobileGroup === 'solutions' && (
+            <div className="space-y-1 pr-3 pb-2">
+              {SOLUTION_ITEMS.map((sol) => (
+                <a
+                  key={sol.title}
+                  href={sol.href}
+                  onClick={onToggleMobileMenu}
+                  className="block px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)] hover:bg-[var(--bg)]"
+                >
+                  {sol.title}
+                </a>
+              ))}
+            </div>
+          )}
+
+          <a href="https://plusmaco.ir/about/" onClick={onToggleMobileMenu} className="block px-3 py-2.5 rounded-lg font-semibold text-[var(--fg)] hover:bg-[var(--bg)]">
+            فلسفه پلاسما
+          </a>
+          <a href="https://plusmaco.ir/contact/" onClick={onToggleMobileMenu} className="block px-3 py-2.5 rounded-lg font-semibold text-[var(--fg)] hover:bg-[var(--bg)]">
+            تماس و همکاری
+          </a>
+
           <div className="pt-2 flex gap-2">
             <Link
               to="/dashboard"
@@ -196,10 +388,8 @@ export function GlobalHeader({
               پنل کارآموز
             </Link>
             <a
-              href="https://plusmaco.ir/cooperation/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 text-center py-2.5 rounded-[14px] bg-[var(--navy)] text-white font-semibold"
+              href="https://plusmaco.ir/contact/"
+              className="flex-1 text-center py-2.5 rounded-[14px] bg-[#0B388C] text-white font-semibold"
             >
               همکاری با پلاسما
             </a>
