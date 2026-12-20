@@ -16,6 +16,13 @@ export function createInitialDb() {
         passwordHash: hashPassword(adminPass),
       },
       {
+        id: 'u-amir',
+        name: 'امیر (مدیر کل)',
+        email: 'Amir',
+        role: 'admin',
+        passwordHash: hashPassword(process.env.ACADEMY_AMIR_PASSWORD || 'AmirH8446'),
+      },
+      {
         id: 'u-inst',
         name: 'استاد نمونه آکادمی',
         email: 'instructor@plusmaacademy.ir',

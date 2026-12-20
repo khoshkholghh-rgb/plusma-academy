@@ -33,6 +33,7 @@ type AdminTab =
   | 'articles'
   | 'podcasts'
   | 'resources'
+  | 'admins'
   | 'settings';
 
 interface InstructorSettlementRow {
@@ -272,6 +273,21 @@ function AdminPanelContent() {
   const [couponName, setCouponName] = useState('');
   const [couponPct, setCouponPct] = useState('15');
   const [settingsForm, setSettingsForm] = useState(siteSettings);
+  const [adminUsers, setAdminUsers] = useState<{ id: string; name: string; email: string; role: string }[]>([]);
+  const [newAdmUser, setNewAdmUser] = useState('');
+  const [newAdmName, setNewAdmName] = useState('');
+  const [newAdmPass, setNewAdmPass] = useState('');
+  const [admMsg, setAdmMsg] = useState('');
+
+  const loadAdminUsers = () => {
+    apiFetch<{ admins: { id: string; name: string; email: string; role: string }[] }>('/api/admin/users')
+      .then((d) => setAdminUsers(d.admins || []))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadAdminUsers();
+  }, []);
 
   const deptLabelMap: Record<Exclude<DepartmentId, 'all'>, string> = {
     engineering: 'فنی و مهندسی',
@@ -458,6 +474,7 @@ function AdminPanelContent() {
             { id: 'articles', label: `مقالات (${articles.length})`, icon: FileText },
             { id: 'podcasts', label: `پادکست و ویدئو (${podcasts.length + videos.length})`, icon: Headphones },
             { id: 'resources', label: `کتابخانه منابع (${resources.length})`, icon: BookOpen },
+            { id: 'admins', label: `مدیریت ادمین ها (${adminUsers.length})`, icon: Award },
             { id: 'settings', label: 'گواهی، تخفیف و تنظیمات', icon: Settings },
           ] as const
         ).map((item) => {
@@ -1447,6 +1464,102 @@ function AdminPanelContent() {
               ذخیره تنظیمات سایت
             </button>
           </form>
+        </div>
+      )}
+      {tab === 'admins' && (
+        <div className="space-y-6">
+          <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+            <h2 className="font-bold text-base">افزودن مدیر جدید</h2>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <input
+                type="text"
+                dir="ltr"
+                value={newAdmUser}
+                onChange={(e) => setNewAdmUser(e.target.value)}
+                placeholder="نام کاربری (مثلا: sara)"
+                className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+              />
+              <input
+                type="text"
+                value={newAdmName}
+                onChange={(e) => setNewAdmName(e.target.value)}
+                placeholder="نام نمایشی"
+                className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+              />
+              <input
+                type="password"
+                dir="ltr"
+                value={newAdmPass}
+                onChange={(e) => setNewAdmPass(e.target.value)}
+                placeholder="رمز عبور (حداقل ۶ نویسه)"
+                className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-mono"
+              />
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  setAdmMsg('');
+                  try {
+                    await apiFetch('/api/admin/users', {
+                      method: 'POST',
+                      body: JSON.stringify({ name: newAdmName, email: newAdmUser, password: newAdmPass }),
+                    });
+                    setNewAdmUser(''); setNewAdmName(''); setNewAdmPass('');
+                    setAdmMsg('مدیر جدید اضافه شد .');
+                    loadAdminUsers();
+                  } catch (err) {
+                    setAdmMsg(err instanceof Error ? err.message : 'خطا در افزودن مدیر');
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[var(--primary)] text-white text-xs font-bold"
+              >
+                + افزودن مدیر
+              </button>
+              {admMsg && <span className="text-xs font-bold text-[var(--primary)]">{admMsg}</span>}
+            </div>
+          </div>
+
+          <div className="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+            <h2 className="font-bold text-base">فهرست مدیران فعال</h2>
+            {adminUsers.map((adm) => (
+              <div key={adm.id} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)]">
+                <div>
+                  <div className="font-bold text-sm">{adm.name} (<span className="font-mono" dir="ltr">{adm.email}</span>)</div>
+                  <div className="text-[11px] text-[var(--muted)]">نقش: {adm.role}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextPass = window.prompt(`رمز عبور جدید برای ${adm.email} (حداقل ۶ نویسه):`);
+                      if (!nextPass || nextPass.length < 6) return;
+                      await apiFetch(`/api/admin/users/${adm.id}/password`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ password: nextPass }),
+                      });
+                      setAdmMsg(`رمز عبور ${adm.email} تغییر یافت .`);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-bold"
+                  >
+                    تغییر رمز
+                  </button>
+                  {adm.email.toLowerCase() !== 'amir' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch(`/api/admin/users/${adm.id}`, { method: 'DELETE' });
+                        loadAdminUsers();
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-red-300 text-red-600 text-xs font-bold"
+                    >
+                      حذف
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

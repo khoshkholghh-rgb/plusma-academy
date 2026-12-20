@@ -1103,6 +1103,71 @@ app.get('/api/admin/courses/pending-review', requireRole('admin'), (_req, res) =
   res.json({ courses: pending });
 });
 
+// Admin Users Management (Amir / multi-admin CRUD)
+if (!db.users.some((u) => u.email.toLowerCase() === 'amir')) {
+  db.users.push({
+    id: 'u-amir',
+    name: 'امیر (مدیر کل)',
+    email: 'Amir',
+    role: 'admin',
+    passwordHash: hashPassword(process.env.ACADEMY_AMIR_PASSWORD || 'AmirH8446'),
+  });
+  saveDb();
+}
+
+app.get('/api/admin/users', requireRole('admin'), (_req, res) => {
+  const admins = db.users
+    .filter((u) => u.role === 'admin')
+    .map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role }));
+  res.json({ admins });
+});
+
+app.post('/api/admin/users', requireRole('admin'), (req, res) => {
+  const { name, email, password } = req.body || {};
+  const cleanEmail = String(email || '').trim();
+  const cleanName = String(name || '').trim() || cleanEmail;
+  const cleanPass = String(password || '');
+  if (!cleanEmail || cleanPass.length < 6) {
+    return res.status(400).json({ error: 'نام کاربری و رمز عبور (حداقل ۶ نویسه) الزامی است.' });
+  }
+  if (db.users.some((u) => u.email.toLowerCase() === cleanEmail.toLowerCase())) {
+    return res.status(409).json({ error: 'این نام کاربری قبلا ثبت شده است.' });
+  }
+  const created = {
+    id: 'u-adm-' + Date.now(),
+    name: cleanName,
+    email: cleanEmail,
+    role: 'admin',
+    passwordHash: hashPassword(cleanPass),
+  };
+  db.users.push(created);
+  saveDb();
+  res.status(201).json({ admin: { id: created.id, name: created.name, email: created.email, role: created.role } });
+});
+
+app.patch('/api/admin/users/:id/password', requireRole('admin'), (req, res) => {
+  const { password } = req.body || {};
+  if (String(password || '').length < 6) {
+    return res.status(400).json({ error: 'رمز عبور جدید باید حداقل ۶ نویسه باشد.' });
+  }
+  const target = db.users.find((u) => u.id === req.params.id && u.role === 'admin');
+  if (!target) return res.status(404).json({ error: 'مدیر یافت نشد.' });
+  target.passwordHash = hashPassword(String(password));
+  saveDb();
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/users/:id', requireRole('admin'), (req, res) => {
+  const admins = db.users.filter((u) => u.role === 'admin');
+  if (admins.length <= 1) return res.status(400).json({ error: 'حداقل یک مدیر باید باقی بماند.' });
+  const target = db.users.find((u) => u.id === req.params.id && u.role === 'admin');
+  if (!target) return res.status(404).json({ error: 'مدیر یافت نشد.' });
+  if (target.email.toLowerCase() === 'amir') return res.status(400).json({ error: 'مدیر اصلی قابل حذف نیست.' });
+  db.users = db.users.filter((u) => u.id !== req.params.id);
+  saveDb();
+  res.json({ ok: true });
+});
+
 // Instructor own courses
 app.get('/api/instructor/courses', requireRole('instructor', 'admin'), (req, res) => {
   const mine =

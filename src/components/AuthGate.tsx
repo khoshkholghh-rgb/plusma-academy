@@ -238,12 +238,12 @@ export function AuthGate({
               )}
 
               <div>
-                <label className="block text-xs font-bold mb-1">ایمیل</label>
+                <label className="block text-xs font-bold mb-1">نام کاربری یا ایمیل</label>
                 <input
-                  type="email"
+                  type="text"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@plusmaacademy.ir"
+                  placeholder="Amir"
                   dir="ltr"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm font-mono"
                   required
