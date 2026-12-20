@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { CartDrawer } from './components/CartDrawer';
 import { CompareModal } from './components/CompareModal';
@@ -44,6 +44,7 @@ const LmsPlayerPage = lazy(() => import('./pages/LmsPlayerPage').then((m) => ({ 
 const AboutPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.AboutPage })));
 const PrivacyPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.PrivacyPage })));
 const SupportPage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.SupportPage })));
+const TermsOfSalePage = lazy(() => import('./pages/LegalAndInfoPage').then((m) => ({ default: m.TermsOfSalePage })));
 const ProfessionalProfilePage = lazy(() =>
   import('./pages/ProfessionalProfilePage').then((m) => ({ default: m.ProfessionalProfilePage }))
 );
@@ -54,11 +55,13 @@ const CareerExplorePage = lazy(() => import('./pages/CareerExplorePage').then((m
 const CareerSkillGapPage = lazy(() =>
   import('./pages/CareerSkillGapPage').then((m) => ({ default: m.CareerSkillGapPage }))
 );
+import { trackEvent } from './lib/analytics';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
+    trackEvent('page_view', { path: pathname, category: 'navigation' });
   }, [pathname]);
   return null;
 }
@@ -144,7 +147,7 @@ function AcademyShell() {
           setLocalMenuOpen((v) => !v);
           setMobileMenuOpen(false);
         }}
-        onCloseLocalMenu={() => setLocalMenuOpen(false)}
+              onCloseLocalMenu={useCallback(() => setLocalMenuOpen(false), [])}
         localBtnRef={localBtnRef}
       />
 
@@ -193,6 +196,7 @@ function AcademyShell() {
               <Route path="/about" element={<AboutPage />} />
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="/support" element={<SupportPage />} />
+              <Route path="/terms" element={<TermsOfSalePage />} />
               <Route path="/admin" element={<AdminPanelPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>

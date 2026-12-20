@@ -41,6 +41,9 @@ export function LmsPlayerPage() {
   const [lessonsWithVideo, setLessonsWithVideo] = useState<Set<string>>(new Set());
   const [videoSrc, setVideoSrc] = useState('');
   const [videoLoading, setVideoLoading] = useState(false);
+  const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
+  const [lessonError, setLessonError] = useState('');
+  const [watermarkPos, setWatermarkPos] = useState<{ top: string; left: string }>({ top: '12%', left: '10%' });
 
   usePageMeta({
     title: course ? `محیط یادگیری: ${course.title} | پلاسما آکادمی` : 'محیط یادگیری | پلاسما آکادمی',
@@ -58,11 +61,19 @@ export function LmsPlayerPage() {
       questions: QuizQuestion[];
       quizResult: { score: number; passed: boolean } | null;
       lessonVideoLessons: string[];
+      lessonWatchProgress?: Record<string, { watchedPercent: number }>;
     }>(`/api/lms/courses/${course.id}`)
       .then((res) => {
         setCompletedLessons(res.completedLessons || []);
         setQuestions(res.questions || []);
         setLessonsWithVideo(new Set(res.lessonVideoLessons || []));
+        if (res.lessonWatchProgress) {
+          const map: Record<string, number> = {};
+          Object.entries(res.lessonWatchProgress).forEach(([k, v]) => {
+            map[k] = v?.watchedPercent || 0;
+          });
+          setWatchProgress(map);
+        }
         if (res.quizResult) setQuizResult(res.quizResult);
       })
       .catch((err: Error & { status?: number }) => {
@@ -71,6 +82,24 @@ export function LmsPlayerPage() {
         }
       });
   }, [course]);
+
+  // Moving watermark position rotation every 4 seconds
+  useEffect(() => {
+    if (!videoSrc) return;
+    const positions = [
+      { top: '10%', left: '8%' },
+      { top: '14%', left: '62%' },
+      { top: '72%', left: '12%' },
+      { top: '68%', left: '58%' },
+      { top: '42%', left: '36%' },
+    ];
+    let idx = 0;
+    const timer = setInterval(() => {
+      idx = (idx + 1) % positions.length;
+      setWatermarkPos(positions[idx]);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [videoSrc]);
 
   // Fetch a fresh short-lived streaming token whenever the active lesson
   // (identified by its "<chapterIndex>-<topicIndex>" key) changes and that
@@ -142,8 +171,22 @@ export function LmsPlayerPage() {
   const allTopics = course.syllabus.flatMap((ch, ci) =>
     ch.topics.map((t, ti) => ({ key: `${ci}-${ti}`, title: t, chapter: ch.title }))
   );
+  const activeKey = allTopics.find((t) => t.title === activeLesson)?.key || '';
+
+  const reportWatchProgress = (key: string, pct: number) => {
+    if (!key) return;
+    const rounded = Math.max(0, Math.min(100, Math.round(pct)));
+    const prev = watchProgress[key] || 0;
+    if (rounded <= prev || (rounded < 80 && rounded - prev < 10 && rounded < 100)) return;
+    setWatchProgress((p) => ({ ...p, [key]: Math.max(p[key] || 0, rounded) }));
+    apiFetch<{ watchedPercent: number }>(`/api/lms/courses/${course.id}/lessons/${key}/watch`, {
+      method: 'POST',
+      body: JSON.stringify({ watchedPercent: rounded }),
+    }).catch(() => {});
+  };
 
   const handleCompleteLesson = async (key: string) => {
+    setLessonError('');
     try {
       const res = await apiFetch<{ completedLessons: string[] }>(`/api/lms/courses/${course.id}/complete-lesson`, {
         method: 'POST',
@@ -151,14 +194,13 @@ export function LmsPlayerPage() {
       });
       setCompletedLessons(res.completedLessons);
     } catch (err) {
-      // Access lost mid-session (e.g. a refund) -- surface the real gate
-      // instead of optimistically pretending the lesson was marked complete.
+      // Access lost mid-session (e.g. a refund) or <80% video watched -- surface the real gate
       const status = (err as Error & { status?: number }).status;
       if (status === 401 || status === 403) {
         setAccessError((err as Error).message || 'دسترسی شما به این دوره لغو شده است.');
         return;
       }
-      setCompletedLessons((prev) => Array.from(new Set([...prev, key])));
+      setLessonError((err as Error).message || 'تکمیل درس با خطا مواجه شد.');
     }
   };
 
@@ -215,6 +257,11 @@ export function LmsPlayerPage() {
           <div className="w-full h-2 rounded-full bg-[var(--bg)] overflow-hidden">
             <div className="h-full bg-[var(--primary)] transition-all" style={{ width: `${progressPct}%` }} />
           </div>
+          {lessonError && (
+            <div className="p-2.5 rounded-xl bg-[var(--error)]/10 text-[var(--error)] text-xs font-semibold">
+              {lessonError}
+            </div>
+          )}
 
           <div className="space-y-3">
             {course.syllabus.map((ch, ci) => (
@@ -255,9 +302,16 @@ export function LmsPlayerPage() {
         {/* Lesson Content + Timed Quiz + QR Certificate */}
         <div className="lg:col-span-8 space-y-8">
           <div className="no-print p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
-            <div className="flex items-center gap-2 text-xs font-bold text-[var(--primary)]">
-              <PlayCircle className="w-4 h-4" />
-              <span>درس فعال</span>
+            <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--primary)]">
+              <div className="flex items-center gap-2">
+                <PlayCircle className="w-4 h-4" />
+                <span>درس فعال</span>
+              </div>
+              {activeKey && lessonsWithVideo.has(activeKey) && (
+                <span className="text-[11px] px-2.5 py-0.5 rounded-lg bg-[var(--bg)] text-[var(--muted)]">
+                  مشاهده ویدیو: {watchProgress[activeKey] || 0}٪ (حداقل ۸۰٪)
+                </span>
+              )}
             </div>
             <h2 className="text-xl font-extrabold">{activeLesson || course.title}</h2>
             <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">{course.desc}</p>
@@ -269,15 +323,34 @@ export function LmsPlayerPage() {
             )}
 
             {!videoLoading && videoSrc && (
-              <video
-                key={videoSrc}
-                src={videoSrc}
-                controls
-                controlsList="nodownload"
-                disablePictureInPicture
-                onContextMenu={(e) => e.preventDefault()}
-                className="w-full rounded-2xl bg-black max-h-[480px]"
-              />
+              <div className="relative rounded-2xl overflow-hidden bg-black">
+                <video
+                  key={videoSrc}
+                  src={videoSrc}
+                  controls
+                  controlsList="nodownload"
+                  disablePictureInPicture
+                  onContextMenu={(e) => e.preventDefault()}
+                  onTimeUpdate={(e) => {
+                    const el = e.currentTarget;
+                    if (el.duration > 0 && activeKey) {
+                      reportWatchProgress(activeKey, (el.currentTime / el.duration) * 100);
+                    }
+                  }}
+                  onEnded={() => {
+                    if (activeKey) reportWatchProgress(activeKey, 100);
+                  }}
+                  className="w-full max-h-[480px]"
+                />
+                {user && (
+                  <div
+                    className="pointer-events-none select-none absolute z-10 px-2.5 py-1 rounded bg-black/45 text-white/75 text-[11px] font-mono transition-all duration-700"
+                    style={{ top: watermarkPos.top, left: watermarkPos.left }}
+                  >
+                    {user.name} • {user.id}
+                  </div>
+                )}
+              </div>
             )}
 
             {!videoLoading && !videoSrc && (

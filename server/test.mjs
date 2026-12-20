@@ -46,3 +46,24 @@ test('OTP phone normalization and send/verify lifecycle', async () => {
   const replay = verifyOtpCode('09120001122', sent.devCode);
   assert.equal(replay.ok, false);
 });
+
+test('seed packages and db backfill include 4 commercial packages with policies', async () => {
+  const { createInitialDb } = await import('./seed.mjs');
+  const db = createInitialDb();
+  const ids = (db.packages || []).map((p) => p.id);
+  for (const requiredId of [
+    'pkg-technical-office',
+    'pkg-construction-finance',
+    'pkg-job-readiness',
+    'pkg-project-management',
+  ]) {
+    assert.ok(ids.includes(requiredId), `missing package ${requiredId}`);
+    const pkg = db.packages.find((p) => p.id === requiredId);
+    assert.ok(pkg.version, `missing version on ${requiredId}`);
+    assert.ok(pkg.policies?.access && pkg.policies?.support && pkg.policies?.updates, `missing policies on ${requiredId}`);
+  }
+  assert.ok(Array.isArray(db.auditLogs));
+  assert.ok(Array.isArray(db.analyticsEvents));
+  assert.equal(typeof db.lessonWatchProgress, 'object');
+});
+

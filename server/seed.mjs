@@ -704,10 +704,93 @@ export function createInitialDb() {
     mentorProfiles: [],
     mentorSessions: [],
 
-    // Phase 16: Package Engine. A package bundles existing real courses at
-    // a combined price, with the same instructor-submit/admin-approve flow
-    // as a single course. Empty by default -- no seeded/fake bundles.
-    packages: [],
+    // Phase 16 & Phase B: Package Engine with 4 initial real packages.
+    packages: [
+      {
+        id: 'pkg-technical-office',
+        title: 'بسته جامع دفتر فنی و متره',
+        type: 'career',
+        description: 'ترکیب کاربردی متره و برآورد، اکسل پیشرفته و کنترل کیفیت برای مهندسان دفتر فنی و کارگاه.',
+        coverImg: '/img/dept-engineering.jpg',
+        courseIds: ['metre-estimator', 'excel-index-match', 'qc-building-pro'],
+        priceNum: 34500000,
+        ownerId: 'u-admin',
+        instructorName: 'پلاسما آکادمی',
+        status: 'published',
+        salesCount: 0,
+        version: '1.0.0',
+        policies: {
+          access: 'دسترسی همزمان به هر ۳ دوره و به‌روزرسانی‌های آتی',
+          support: 'پشتیبانی تخصصی دفتر فنی و پرسش و پاسخ در پنل',
+          updates: 'دریافت رایگان ویرایش‌های جدید فهرست بها و اکسل',
+          refund: 'مطابق ضوابط بازگشت وجه در صفحه شرایط خرید (/terms)',
+        },
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'pkg-construction-finance',
+        title: 'بسته جامع مالی و مالیاتی پیمانکاری',
+        type: 'career',
+        description: 'مسیر کامل حسابداری پیمانکاری، صورت وضعیت، بیمه تامین اجتماعی، ارزش افزوده و سامانه مودیان.',
+        coverImg: '/img/dept-finance.jpg',
+        courseIds: ['tax-0-100', 'project-finance-expert'],
+        priceNum: 27900000,
+        ownerId: 'u-admin',
+        instructorName: 'پلاسما آکادمی',
+        status: 'published',
+        salesCount: 0,
+        version: '1.0.0',
+        policies: {
+          access: 'دسترسی نامحدود به هر ۲ دوره تخصصی مالی و مالیاتی',
+          support: 'پشتیبانی آموزشی در پنل پرسش و پاسخ دوره',
+          updates: 'بروزرسانی مستمر بخشنامه‌های مالیاتی و سامانه مودیان',
+          refund: 'مطابق ضوابط بازگشت وجه در صفحه شرایط خرید (/terms)',
+        },
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'pkg-job-readiness',
+        title: 'بسته آمادگی ورود به بازار کار',
+        type: 'skill',
+        description: 'مهارت‌های پایه و ضروری محیط کار حرفه‌ای شامل ICDL کاربردی و اکسل پیشرفته (INDEX/MATCH).',
+        coverImg: '/img/dept-general.jpg',
+        courseIds: ['icdl-practical', 'excel-index-match'],
+        priceNum: 8900000,
+        ownerId: 'u-admin',
+        instructorName: 'پلاسما آکادمی',
+        status: 'published',
+        salesCount: 0,
+        version: '1.0.0',
+        policies: {
+          access: 'دسترسی کامل به هر ۲ دوره مهارت‌های دیجیتال',
+          support: 'پشتیبانی فنی و راهنمای تمرین‌های عملی',
+          updates: 'دریافت رایگان تمرین‌ها و فایل‌های نمونه جدید',
+          refund: 'مطابق ضوابط بازگشت وجه در صفحه شرایط خرید (/terms)',
+        },
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'pkg-project-management',
+        title: 'بسته مدیریت و کنترل پروژه اجرایی',
+        type: 'bundle',
+        description: 'پوشش یکپارچه کنترل کیفیت اجرا، متره و برآورد و مدیریت مالی پروژه برای مدیران و سرپرستان کارگاه.',
+        coverImg: '/img/dept-engineering.jpg',
+        courseIds: ['qc-building-pro', 'metre-estimator', 'project-finance-expert'],
+        priceNum: 41500000,
+        ownerId: 'u-admin',
+        instructorName: 'پلاسما آکادمی',
+        status: 'published',
+        salesCount: 0,
+        version: '1.0.0',
+        policies: {
+          access: 'دسترسی نامحدود به هر ۳ دوره تخصصی مدیریت پروژه',
+          support: 'پشتیبانی آموزشی و بررسی سوالات اجرایی در پنل',
+          updates: 'دریافت رایگان بروزرسانی سرفصل‌ها و چک‌لیست‌ها',
+          refund: 'مطابق ضوابط بازگشت وجه در صفحه شرایط خرید (/terms)',
+        },
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ],
     // Entitlement Engine: an additive, append-only audit log of every grant
     // of course access and why it happened. This never replaces
     // db.enrollments (still the source of truth every existing page reads)
@@ -715,6 +798,11 @@ export function createInitialDb() {
     // (direct purchase, package, corporate seat, admin grant), per the
     // "Source همیشه قابل Audit باشد" requirement.
     entitlements: [],
+
+    // Phase A & B: Security/compliance audit logs, video watch progress, and PII-free analytics events.
+    auditLogs: [],
+    lessonWatchProgress: {},
+    analyticsEvents: [],
 
     // Phase 17: real Order domain. refundRequests is the only new
     // collection -- Order, OrderItem and Invoice are additive fields

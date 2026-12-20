@@ -125,3 +125,60 @@ export function SupportPage() {
     </div>
   );
 }
+
+export function TermsOfSalePage() {
+  usePageMeta({
+    title: 'شرایط خرید، دسترسی و بازگشت وجه | پلاسما آکادمی',
+    description: 'ضوابط ثبت‌نام، پیش‌فروش دوره‌ها، سیاست دسترسی، پشتیبانی، بروزرسانی و شرایط بازگشت وجه در پلاسما آکادمی.',
+    path: '/terms',
+  });
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      <div className="p-8 rounded-3xl bg-[var(--navy)] text-white space-y-3">
+        <Shield className="w-8 h-8 text-[var(--primary)]" />
+        <h1 className="text-2xl sm:text-3xl font-extrabold">شرایط خرید، دسترسی و بازگشت وجه</h1>
+        <p className="text-sm text-slate-300">
+          نسخه ۱.۰ — این ضوابط پیش از نهایی‌سازی پرداخت در اختیار خریدار قرار می‌گیرد و نسخه معتبر آن در سفارش ثبت می‌شود.
+        </p>
+      </div>
+
+      <div className="p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-5 text-xs sm:text-sm leading-7 text-[var(--muted)]">
+        <section className="space-y-1">
+          <h2 className="font-extrabold text-base text-[var(--fg)]">۱. وضعیت آماده‌سازی و پیش‌فروش دوره‌ها</h2>
+          <p>
+            دوره‌هایی که با نشان «پیش‌فروش» عرضه می‌شوند طبق برنامه زمانی سرفصل‌ها تکمیل و در پنل فراگیر منتشر می‌شوند. دوره‌های غیرآماده امکان ثبت سفارش ندارند.
+          </p>
+        </section>
+        <section className="space-y-1">
+          <h2 className="font-extrabold text-base text-[var(--fg)]">۲. سیاست دسترسی، پشتیبانی و بروزرسانی</h2>
+          <p>
+            پس از تایید پرداخت، دسترسی به محتوای دوره یا بسته در پنل کارآموز فعال می‌شود. پشتیبانی آموزشی از طریق بخش پرسش و پاسخ دوره ارائه شده و بروزرسانی‌های سرفصل به‌صورت رایگان در دسترس خریدار قرار می‌گیرد.
+          </p>
+        </section>
+        <section className="space-y-1">
+          <h2 className="font-extrabold text-base text-[var(--fg)]">۳. ضوابط انصراف و بازگشت وجه</h2>
+          <p>
+            درخواست بازگشت وجه از طریق بخش سفارش‌های داشبورد قابل ثبت است و بر اساس میزان دسترسی و مشاهده محتوا توسط تیم پشتیبانی بررسی و تسویه می‌شود.
+          </p>
+        </section>
+        <section className="space-y-1">
+          <h2 className="font-extrabold text-base text-[var(--fg)]">۴. حقوق مالکیت فکری و استفاده شخصی</h2>
+          <p>
+            حساب کاربری و دسترسی دوره‌ها منحصراً برای استفاده شخصی خریدار است. بازنشر ویدیوها، جزوات و فایل‌های تمرینی بدون مجوز کتبی پلاسما آکادمی ممنوع است.
+          </p>
+        </section>
+      </div>
+
+      <div className="flex flex-wrap gap-3 text-xs">
+        <Link to="/courses" className="px-4 py-2.5 rounded-xl bg-[var(--primary)] text-white font-bold">
+          مشاهده کاتالوگ دوره‌ها
+        </Link>
+        <Link to="/privacy" className="px-4 py-2.5 rounded-xl border border-[var(--border)] font-bold">
+          حریم خصوصی و مالکیت فکری
+        </Link>
+      </div>
+    </div>
+  );
+}
+

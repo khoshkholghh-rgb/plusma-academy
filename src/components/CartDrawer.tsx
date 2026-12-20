@@ -1,6 +1,6 @@
 import { CheckCircle2, CreditCard, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAcademy } from '../context/AcademyContext';
 import { AuthGate } from './AuthGate';
 
@@ -281,6 +281,17 @@ export function CartDrawer() {
                 </div>
               </div>
               {error && <p className="text-xs text-[var(--error)]">{error}</p>}
+              <p className="text-[11px] text-[var(--muted)] leading-relaxed">
+                ثبت سفارش به منزله مطالعه و پذیرش{' '}
+                <Link
+                  to="/terms"
+                  onClick={handleClose}
+                  className="text-[var(--primary)] font-bold underline"
+                >
+                  شرایط خرید، دسترسی و بازگشت وجه
+                </Link>{' '}
+                است.
+              </p>
             </form>
           )}
         </div>

@@ -52,10 +52,28 @@ export function createDatabaseAdapter(dataDir) {
     parsed.mentorProfiles = parsed.mentorProfiles || [];
     parsed.mentorSessions = parsed.mentorSessions || [];
 
-    // Phase 16: Package Engine -- backfill for any db.json created before
-    // this phase (in case a non-Claude session's db.json predates it).
-    parsed.packages = parsed.packages || [];
+    // Phase 16 & Phase B: Package Engine -- backfill the 4 initial real
+    // packages if missing, and ensure version & policies exist on every package.
+    const existingPackages = Array.isArray(parsed.packages) ? parsed.packages : [];
+    const existingPkgIds = new Set(existingPackages.map((p) => p.id));
+    const missingSeedPackages = (seed.packages || []).filter((p) => !existingPkgIds.has(p.id));
+    const seedPkgById = Object.fromEntries((seed.packages || []).map((p) => [p.id, p]));
+    parsed.packages = [...existingPackages, ...missingSeedPackages].map((p) => ({
+      ...p,
+      version: p.version || seedPkgById[p.id]?.version || '1.0.0',
+      policies: p.policies || seedPkgById[p.id]?.policies || {
+        access: 'دسترسی کامل به دوره‌های بسته پس از تکمیل خرید',
+        support: 'پشتیبانی آموزشی در پنل پرسش و پاسخ دوره‌ها',
+        updates: 'دریافت رایگان بروزرسانی‌های سرفصل دوره',
+        refund: 'مطابق ضوابط بازگشت وجه در صفحه شرایط خرید (/terms)',
+      },
+    }));
     parsed.entitlements = parsed.entitlements || [];
+
+    // Phase A & B: Audit logs, video watch progress, and PII-free analytics.
+    parsed.auditLogs = parsed.auditLogs || [];
+    parsed.lessonWatchProgress = parsed.lessonWatchProgress || {};
+    parsed.analyticsEvents = parsed.analyticsEvents || [];
 
     // Phase 17: Order domain / refund requests -- backfill.
     parsed.refundRequests = parsed.refundRequests || [];

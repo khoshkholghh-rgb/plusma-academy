@@ -48,6 +48,26 @@ export interface Course {
   submittedAt?: string;
   rejectionReason?: string;
   reviewHistory?: { decision: 'approve' | 'reject'; reason: string; reviewedBy: string; reviewedAt: string }[];
+  isPresale?: boolean;
+  policies?: {
+    access: string;
+    support: string;
+    updates: string;
+  };
+  readiness?: {
+    ready: boolean;
+    checkoutAllowed: boolean;
+    isPresale: boolean;
+    readinessStatus: 'ready' | 'presale' | 'not_ready';
+    totalTopics: number;
+    uploadedVideosCount: number;
+    reasons: string[];
+    policies: {
+      access: string;
+      support: string;
+      updates: string;
+    };
+  };
 }
 
 export interface DepartmentInfo {
@@ -83,12 +103,15 @@ export interface CalendarEvent {
 
 export interface CertificateRecord {
   code: string;
+  type?: 'completion' | 'achievement' | 'competency_badge';
   studentName: string;
   courseTitle: string;
   hours: string;
   issueDate: string;
   grade: string;
   status: 'معتبر' | 'منقضی';
+  verificationUrl?: string;
+  evidence?: Record<string, unknown>;
 }
 
 export interface PodcastEpisode {

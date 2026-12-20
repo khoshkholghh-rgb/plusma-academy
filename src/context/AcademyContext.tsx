@@ -7,7 +7,6 @@ import {
   INITIAL_MEDIA_ASSETS,
   INITIAL_PODCASTS,
   INITIAL_VIDEOS,
-  SAMPLE_CERTIFICATES,
   type ArticleItem,
   type CertificateRecord,
   type Course,
@@ -51,6 +50,9 @@ interface AcademyContextValue {
   isDark: boolean;
   toggleTheme: () => void;
   apiOnline: boolean;
+  bootstrapLoading: boolean;
+  bootstrapError: string | null;
+  retryBootstrap: () => Promise<void>;
   paymentInfo: PaymentInfo;
   // Auth
   user: AuthUser | null;
@@ -150,6 +152,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [apiOnline, setApiOnline] = useState(false);
+  const [bootstrapLoading, setBootstrapLoading] = useState(true);
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [paymentInfo, setPaymentInfo] = useState<PaymentInfo>({ provider: 'mock', configured: false });
   const [user, setUser] = useState<AuthUser | null>(null);
 
@@ -158,13 +162,9 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [videos, setVideos] = useState<VideoLesson[]>(INITIAL_VIDEOS);
   const [articles, setArticles] = useState<ArticleItem[]>(INITIAL_ARTICLES);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(INITIAL_MEDIA_ASSETS);
-  const [certificates, setCertificates] = useState<CertificateRecord[]>(SAMPLE_CERTIFICATES);
+  const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [coupons, setCoupons] = useState<Record<string, number>>({
-    PLUSMA15: 15,
-    ACADEMY10: 10,
-    TEAM20: 20,
-  });
+  const [coupons, setCoupons] = useState<Record<string, number>>({});
 
   const [cartIds, setCartIds] = useState<string[]>(() => {
     try {
@@ -175,8 +175,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     }
   });
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [enrolledIds, setEnrolledIds] = useState<string[]>(['qc-building-pro']);
-  const [lessonProgress, setLessonProgress] = useState<Record<string, number>>({ 'qc-building-pro': 35 });
+  const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
+  const [lessonProgress, setLessonProgress] = useState<Record<string, number>>({});
 
   const [couponCode, setCouponCode] = useState('');
   const [discountPercent, setDiscountPercent] = useState(0);
@@ -252,6 +252,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
 
   // Bootstrap from backend API
   const bootstrap = useCallback(async () => {
+    setBootstrapLoading(true);
+    setBootstrapError(null);
     try {
       const data = await apiFetch<{
         courses: Course[];
@@ -276,13 +278,20 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       setPaymentInfo(data.payment);
       if (data.user) {
         setUser(data.user);
-        if (data.enrolledIds?.length) setEnrolledIds(data.enrolledIds);
-        if (data.lessonProgress) setLessonProgress(data.lessonProgress);
+        setEnrolledIds(data.enrolledIds || []);
+        setLessonProgress(data.lessonProgress || {});
       }
-    } catch {
+    } catch (err) {
       setApiOnline(false);
+      setBootstrapError(err instanceof Error ? err.message : 'خطا در برقراری ارتباط با سرور');
+    } finally {
+      setBootstrapLoading(false);
     }
   }, []);
+
+  const retryBootstrap = useCallback(async () => {
+    await bootstrap();
+  }, [bootstrap]);
 
   useEffect(() => {
     bootstrap();
@@ -712,6 +721,9 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         isDark,
         toggleTheme,
         apiOnline,
+        bootstrapLoading,
+        bootstrapError,
+        retryBootstrap,
         paymentInfo,
         user,
         login,

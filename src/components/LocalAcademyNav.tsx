@@ -103,7 +103,8 @@ export function LocalAcademyNav({
 
   useEffect(() => {
     setOpenDropdown(null);
-  }, [location.pathname]);
+    onCloseLocalMenu();
+  }, [location.pathname, onCloseLocalMenu]);
 
   return (
     <>

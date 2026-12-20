@@ -61,10 +61,20 @@ export function CourseDetailPage() {
             <span className="px-3 py-1 rounded-lg bg-[var(--primary)] text-white font-bold">{course.deptLabel}</span>
             <span className="px-3 py-1 rounded-lg bg-white/10 text-slate-200">{course.format}</span>
             <span className="px-3 py-1 rounded-lg bg-white/10 text-slate-200">سطح: {course.level}</span>
+            {(course.isPresale || course.readiness?.isPresale) && (
+              <span className="px-3 py-1 rounded-lg bg-amber-500/90 text-slate-950 font-extrabold">
+                پیش‌فروش
+              </span>
+            )}
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-extrabold leading-snug">{course.title}</h1>
           <p className="text-slate-300 text-sm sm:text-base leading-relaxed">{course.desc}</p>
+          {(course.isPresale || course.readiness?.isPresale) && (
+            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-200">
+              این دوره در وضعیت <strong>پیش‌فروش</strong> قرار دارد و محتوای ویدیویی آن طبق برنامه زمانی سرفصل‌ها تکمیل و منتشر می‌شود.
+            </div>
+          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2 text-xs">
             <div className="p-3 rounded-xl bg-white/5 border border-white/10">
@@ -176,7 +186,14 @@ export function CourseDetailPage() {
         {/* Sticky Sidebar */}
         <aside className="lg:col-span-4 space-y-5">
           <div className="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4 shadow-sm">
-            <div className="text-xs text-[var(--muted)]">شهریه دوره</div>
+            <div className="flex items-center justify-between">
+              <div className="text-xs text-[var(--muted)]">شهریه دوره</div>
+              {(course.isPresale || course.readiness?.isPresale) && (
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold">
+                  پیش‌فروش
+                </span>
+              )}
+            </div>
             {course.oldPrice && (
               <div className="text-xs text-[var(--muted)] line-through">{course.oldPrice}</div>
             )}
@@ -199,6 +216,22 @@ export function CourseDetailPage() {
               <ArrowRight className="w-3.5 h-3.5" />
               <span>بازگشت به کاتالوگ</span>
             </Link>
+
+            <div className="pt-3 border-t border-[var(--border)] space-y-2 text-[11px] text-[var(--muted)]">
+              <div className="font-bold text-[var(--fg)]">سیاست‌های دسترسی، پشتیبانی و بروزرسانی</div>
+              <div>
+                <span className="font-semibold text-[var(--fg)]">دسترسی: </span>
+                {course.policies?.access || course.readiness?.policies?.access || 'دسترسی نامحدود به پنل و محتوای دوره پس از ثبت‌نام'}
+              </div>
+              <div>
+                <span className="font-semibold text-[var(--fg)]">پشتیبانی: </span>
+                {course.policies?.support || course.readiness?.policies?.support || 'پشتیبانی آموزشی و پرسش و پاسخ در پنل دوره'}
+              </div>
+              <div>
+                <span className="font-semibold text-[var(--fg)]">بروزرسانی: </span>
+                {course.policies?.updates || course.readiness?.policies?.updates || 'دریافت رایگان بروزرسانی‌های سرفصل دوره'}
+              </div>
+            </div>
           </div>
 
           {instructor && (

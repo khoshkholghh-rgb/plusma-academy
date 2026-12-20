@@ -158,6 +158,57 @@ function notifyUser(userId, { type, title, body, link }) {
   }
 }
 
+const AUDIT_LOG_CAP = 5000;
+function appendAuditLog({ action, actorId, actorRole, targetType, targetId, metadata }) {
+  db.auditLogs = db.auditLogs || [];
+  db.auditLogs.push({
+    id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    timestamp: new Date().toISOString(),
+    action: String(action || 'unknown'),
+    actorId: actorId || null,
+    actorRole: actorRole || 'anonymous',
+    targetType: targetType || '',
+    targetId: targetId || '',
+    metadata: metadata && typeof metadata === 'object' ? metadata : {},
+  });
+  if (db.auditLogs.length > AUDIT_LOG_CAP) {
+    db.auditLogs = db.auditLogs.slice(db.auditLogs.length - AUDIT_LOG_CAP);
+  }
+}
+
+const DEFAULT_COURSE_POLICIES = {
+  access: 'دسترسی نامحدود به پنل و محتوای دوره پس از ثبت‌نام',
+  support: 'پشتیبانی آموزشی و پرسش و پاسخ در پنل دوره',
+  updates: 'دریافت رایگان بروزرسانی‌های سرفصل دوره',
+};
+
+function evaluateCourseReadiness(course) {
+  const syllabus = Array.isArray(course?.syllabus) ? course.syllabus : [];
+  const totalTopics = syllabus.reduce((s, ch) => s + (Array.isArray(ch.topics) ? ch.topics.length : 0), 0);
+  const lessonVideos =
+    course?.lessonVideos && typeof course.lessonVideos === 'object' ? Object.keys(course.lessonVideos) : [];
+  const reasons = [];
+  if (!course || course.status !== 'published') reasons.push('دوره هنوز منتشر نشده است');
+  if (course?.reviewStatus === 'rejected') reasons.push('دوره در بازبینی رد شده است');
+  if (!course?.title?.trim()) reasons.push('عنوان دوره کامل نیست');
+  if (!course?.desc?.trim()) reasons.push('توضیحات دوره کامل نیست');
+  if (totalTopics === 0) reasons.push('سرفصل‌های دوره تعریف نشده است');
+  const checkoutAllowed = reasons.length === 0;
+  const isPresale =
+    checkoutAllowed && (Boolean(course.isPresale) || (lessonVideos.length === 0 && course.deliveryType !== 'حضوری'));
+  const readinessStatus = !checkoutAllowed ? 'not_ready' : isPresale ? 'presale' : 'ready';
+  return {
+    ready: checkoutAllowed,
+    checkoutAllowed,
+    isPresale,
+    readinessStatus,
+    totalTopics,
+    uploadedVideosCount: lessonVideos.length,
+    reasons,
+    policies: course?.policies || DEFAULT_COURSE_POLICIES,
+  };
+}
+
 // Entitlement Engine (Phase 16): additive, append-only audit log of every
 // grant of course access and why it happened. This NEVER replaces
 // db.enrollments -- every existing page (LMS player, dashboard, bootstrap)
@@ -789,7 +840,12 @@ app.get('/api/bootstrap', (req, res) => {
   const lessonProgress = user ? db.progress[user.id] || {} : {};
 
   res.json({
-    courses: db.courses.filter((c) => c.status !== 'pending'),
+    courses: db.courses
+      .filter((c) => c.status !== 'pending')
+      .map((c) => {
+        const readiness = evaluateCourseReadiness(c);
+        return { ...c, readiness, isPresale: readiness.isPresale, policies: readiness.policies };
+      }),
     podcasts: db.podcasts,
     videos: db.videos,
     articles: db.articles.filter((a) => a.published),
@@ -992,7 +1048,15 @@ app.get('/api/courses/:id', (req, res) => {
       return res.status(404).json({ error: 'دوره یافت نشد.' });
     }
   }
-  res.json({ course: found });
+  const readiness = evaluateCourseReadiness(found);
+  res.json({
+    course: {
+      ...found,
+      readiness,
+      isPresale: readiness.isPresale,
+      policies: readiness.policies,
+    },
+  });
 });
 
 app.post('/api/courses', requireRole('instructor', 'admin'), (req, res) => {
@@ -1342,6 +1406,13 @@ function publicPackageView(pkg) {
     priceNum: pkg.priceNum,
     individualTotal,
     salesCount: pkg.salesCount || 0,
+    version: pkg.version || '1.0.0',
+    policies: pkg.policies || {
+      access: 'دسترسی کامل به دوره‌های بسته پس از تکمیل خرید',
+      support: 'پشتیبانی آموزشی در پنل پرسش و پاسخ دوره‌ها',
+      updates: 'دریافت رایگان بروزرسانی‌های سرفصل دوره',
+      refund: 'مطابق ضوابط بازگشت وجه در صفحه شرایط خرید (/terms)',
+    },
     courses: includedCourses.map((c) => ({ id: c.id, title: c.title, priceNum: c.priceNum, bannerImg: c.bannerImg })),
   };
 }
@@ -1492,6 +1563,21 @@ app.post('/api/payments/checkout', async (req, res) => {
       chargeAmount = selected.reduce((s, c) => s + (Number(c.priceNum) || 0), 0);
     }
 
+    const readinessEntries = selected.map((c) => ({ course: c, readiness: evaluateCourseReadiness(c) }));
+    const blockedCourses = readinessEntries.filter((e) => !e.readiness.checkoutAllowed);
+    if (blockedCourses.length > 0) {
+      return res.status(400).json({
+        error: 'برخی دوره‌های انتخاب‌شده هنوز آماده فروش نیستند.',
+        blockedCourses: blockedCourses.map((b) => ({
+          id: b.course.id,
+          title: b.course.title,
+          reasons: b.readiness.reasons,
+        })),
+      });
+    }
+    const readinessByCourseId = Object.fromEntries(readinessEntries.map((e) => [e.course.id, e.readiness]));
+    const hasPresaleItems = readinessEntries.some((e) => e.readiness.isPresale);
+
     const subtotal = chargeAmount;
     const pct = couponCode ? db.coupons[String(couponCode).trim().toUpperCase()] || 0 : 0;
     const totalAmount = Math.max(0, subtotal - Math.round((subtotal * pct) / 100));
@@ -1514,8 +1600,42 @@ app.post('/api/payments/checkout', async (req, res) => {
     // alongside courseIds/packageId above -- nothing that reads those
     // legacy fields changes.
     const items = pkg
-      ? [{ type: 'package', refId: pkg.id, title: pkg.title, unitPriceToman: chargeAmount, qty: 1 }]
-      : selected.map((c) => ({ type: 'course', refId: c.id, title: c.title, unitPriceToman: Number(c.priceNum) || 0, qty: 1 }));
+      ? [
+          {
+            type: 'package',
+            refId: pkg.id,
+            title: pkg.title,
+            unitPriceToman: chargeAmount,
+            qty: 1,
+            isPresale: hasPresaleItems,
+          },
+        ]
+      : selected.map((c) => ({
+          type: 'course',
+          refId: c.id,
+          title: c.title,
+          unitPriceToman: Number(c.priceNum) || 0,
+          qty: 1,
+          isPresale: Boolean(readinessByCourseId[c.id]?.isPresale),
+        }));
+    const policySnapshot = {
+      termsVersion: '1.0.0',
+      termsUrl: '/terms',
+      acceptedAt: new Date().toISOString(),
+      packageVersion: pkg ? pkg.version || '1.0.0' : undefined,
+      policies: pkg
+        ? pkg.policies || {
+            access: 'دسترسی کامل به دوره‌های بسته پس از تکمیل خرید',
+            support: 'پشتیبانی آموزشی در پنل پرسش و پاسخ دوره‌ها',
+            updates: 'دریافت رایگان بروزرسانی‌های سرفصل دوره',
+            refund: 'مطابق ضوابط بازگشت وجه در صفحه شرایط خرید (/terms)',
+          }
+        : selected.map((c) => ({
+            courseId: c.id,
+            title: c.title,
+            policies: readinessByCourseId[c.id]?.policies || DEFAULT_COURSE_POLICIES,
+          })),
+    };
     const order = {
       id: orderId,
       userId: user?.id || null,
@@ -1525,6 +1645,8 @@ app.post('/api/payments/checkout', async (req, res) => {
       mode: mode || 'حضوری',
       courseIds: selected.map((c) => c.id),
       packageId: pkg ? pkg.id : undefined,
+      hasPresaleItems,
+      policySnapshot,
       // Phase 18: recorded as given -- validated (real instructor/admin,
       // not a self-referral) only when the commission is actually computed
       // in recordSaleEarnings, so an invalid code just earns nothing.
@@ -1540,6 +1662,14 @@ app.post('/api/payments/checkout', async (req, res) => {
       createdAt: new Date().toISOString(),
     };
     db.orders.unshift(order);
+    appendAuditLog({
+      action: 'checkout_order_created',
+      actorId: user?.id || null,
+      actorRole: user?.role || 'guest',
+      targetType: pkg ? 'package' : 'course',
+      targetId: pkg ? pkg.id : order.courseIds.join(','),
+      metadata: { orderId, totalAmount, hasPresaleItems },
+    });
     saveDb();
 
     res.status(201).json({
@@ -2312,13 +2442,50 @@ app.get('/api/lms/courses/:id', requireAuth, (req, res) => {
   // Never leak correctIndex to frontend
   const safeQuestions = bank.map(({ id, question, options }) => ({ id, question, options }));
 
+  const lessonWatchProgress = db.lessonWatchProgress?.[userKey]?.[course.id] || {};
+
   res.json({
     courseId: course.id,
     completedLessons: completed,
     quizResult,
     questions: safeQuestions,
     lessonVideoLessons: Object.keys(course.lessonVideos || {}),
+    lessonWatchProgress,
   });
+});
+
+app.post('/api/lms/courses/:id/lessons/:lessonKey/watch', requireAuth, (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!hasLmsAccess(req.user, course)) {
+    return res.status(403).json({ error: 'برای دسترسی به این دوره باید ابتدا ثبت نام یا خرید را تکمیل کنید.' });
+  }
+  const lessonKey = String(req.params.lessonKey || '').trim();
+  if (!lessonKey) return res.status(400).json({ error: 'شناسه درس الزامی است.' });
+
+  const { watchedPercent, currentTime, duration } = req.body || {};
+  const computedPct =
+    watchedPercent !== undefined
+      ? Number(watchedPercent)
+      : Number(duration) > 0
+      ? (Number(currentTime || 0) / Number(duration)) * 100
+      : 0;
+  const pct = Math.max(0, Math.min(100, Math.round(Number.isFinite(computedPct) ? computedPct : 0)));
+
+  const userKey = req.user.id;
+  if (!db.lessonWatchProgress) db.lessonWatchProgress = {};
+  if (!db.lessonWatchProgress[userKey]) db.lessonWatchProgress[userKey] = {};
+  if (!db.lessonWatchProgress[userKey][course.id]) db.lessonWatchProgress[userKey][course.id] = {};
+
+  const prev = db.lessonWatchProgress[userKey][course.id][lessonKey]?.watchedPercent || 0;
+  const nextPct = Math.max(prev, pct);
+  db.lessonWatchProgress[userKey][course.id][lessonKey] = {
+    watchedPercent: nextPct,
+    updatedAt: new Date().toISOString(),
+  };
+  saveDb();
+
+  res.json({ lessonKey, watchedPercent: nextPct });
 });
 
 app.post('/api/lms/courses/:id/complete-lesson', requireAuth, (req, res) => {
@@ -2330,12 +2497,27 @@ app.post('/api/lms/courses/:id/complete-lesson', requireAuth, (req, res) => {
   const { lessonKey } = req.body || {};
   if (!lessonKey) return res.status(400).json({ error: 'شناسه درس الزامی است.' });
 
+  const keyStr = String(lessonKey);
   const user = req.user;
   const userKey = user.id;
+
+  // Enforce at least 80% video watch when this lesson has a real uploaded video
+  const hasVideo = Boolean(course.lessonVideos && course.lessonVideos[keyStr]);
+  if (hasVideo) {
+    const watchedPercent = db.lessonWatchProgress?.[userKey]?.[course.id]?.[keyStr]?.watchedPercent || 0;
+    if (watchedPercent < 80) {
+      return res.status(400).json({
+        error: 'برای تکمیل این درس باید حداقل ۸۰٪ ویدیوی درس را مشاهده کنید.',
+        watchedPercent,
+        requiredPercent: 80,
+      });
+    }
+  }
+
   if (!db.completedLessons) db.completedLessons = {};
   if (!db.completedLessons[userKey]) db.completedLessons[userKey] = {};
   const list = new Set(db.completedLessons[userKey][course.id] || []);
-  list.add(String(lessonKey));
+  list.add(keyStr);
   db.completedLessons[userKey][course.id] = Array.from(list);
 
   const totalLessons = Math.max(1, (course.syllabus || []).reduce((s, ch) => s + ch.topics.length, 0));
@@ -2376,19 +2558,47 @@ app.post('/api/lms/courses/:id/submit-quiz', requireAuth, (req, res) => {
 
   let issuedCert = null;
   if (passed) {
-    const code = generateUniqueCertificateCode();
-    issuedCert = {
-      code,
-      userId: user.id,
-      studentName: String(studentName || user.name || 'فراگیر پلاسما آکادمی').trim(),
-      courseId: course.id,
-      courseTitle: course.title,
-      hours: course.duration,
-      issueDate: new Date().toLocaleDateString('fa-IR'),
-      grade: `قبول (${score} از ۱۰۰)`,
-      status: 'معتبر',
-    };
-    db.certificates.unshift(issuedCert);
+    const certType = score >= 90 ? 'achievement' : 'completion';
+    const existingCert = (db.certificates || []).find(
+      (c) => c.userId === user.id && c.courseId === course.id && (c.type || 'completion') === certType
+    );
+    const completedCount = (db.completedLessons?.[userKey]?.[course.id] || []).length;
+    const totalLessons = Math.max(1, (course.syllabus || []).reduce((s, ch) => s + ch.topics.length, 0));
+
+    if (existingCert) {
+      issuedCert = existingCert;
+    } else {
+      const code = generateUniqueCertificateCode();
+      issuedCert = {
+        code,
+        type: certType,
+        userId: user.id,
+        studentName: String(studentName || user.name || 'فراگیر پلاسما آکادمی').trim(),
+        courseId: course.id,
+        courseTitle: course.title,
+        hours: course.duration,
+        issueDate: new Date().toLocaleDateString('fa-IR'),
+        grade: `قبول (${score} از ۱۰۰)`,
+        status: 'معتبر',
+        verificationUrl: `https://academy.plusmaco.ir/verify?code=${code}`,
+        evidence: {
+          source: 'lms_quiz',
+          score,
+          completedLessonsCount: completedCount,
+          totalLessons,
+          evaluatedAt: new Date().toISOString(),
+        },
+      };
+      db.certificates.unshift(issuedCert);
+      appendAuditLog({
+        action: 'certificate_issued',
+        actorId: user.id,
+        actorRole: user.role,
+        targetType: 'certificate',
+        targetId: code,
+        metadata: { courseId: course.id, type: certType, score },
+      });
+    }
     if (user?.id) {
       if (!db.progress[user.id]) db.progress[user.id] = {};
       db.progress[user.id][course.id] = 100;
@@ -2445,7 +2655,7 @@ function anonymousTalentCode(userId) {
   return `TAL-${(hash % 900) + 100}`;
 }
 
-app.get('/api/employers/talent-pool', requireRole('employer', 'admin'), (_req, res) => {
+app.get('/api/employers/talent-pool', requireRole('employer', 'admin'), (req, res) => {
   const candidates = db.users
     .filter((u) => u.role === 'student')
     .map((u) => {
@@ -2455,6 +2665,9 @@ app.get('/api/employers/talent-pool', requireRole('employer', 'admin'), (_req, r
       if (derivedSkills.length === 0) return null;
       const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(profile.visibility || {}) };
       const hasRealCertificate = (db.certificates || []).some((c) => c.userId === u.id);
+      const canShowEmployment = vis.employmentStatus === 'public' || vis.employmentStatus === 'employers';
+      const canShowPortfolio = vis.portfolio === 'public' || vis.portfolio === 'employers';
+      const canShowResume = vis.resume === 'public' || vis.resume === 'employers';
       return {
         code: anonymousTalentCode(u.id),
         headline: profile.headline || 'کارجوی پلاسما آکادمی',
@@ -2462,10 +2675,28 @@ app.get('/api/employers/talent-pool', requireRole('employer', 'admin'), (_req, r
         experience: `${derivedSkills.length} مهارت دارای شواهد واقعی`,
         skills: derivedSkills.map((s) => s.name),
         certified: hasRealCertificate,
-        availability: vis.employmentStatus !== 'private' ? profile.employmentStatus || 'نامشخص' : 'نامشخص',
+        availability: canShowEmployment ? profile.employmentStatus || 'نامشخص' : 'محرمانه',
+        portfolioCount: canShowPortfolio ? (profile.portfolioItems || []).length : 0,
+        hasResume: canShowResume,
+        privacyLevel: {
+          employmentStatus: vis.employmentStatus,
+          portfolio: vis.portfolio,
+          resume: vis.resume,
+        },
       };
     })
     .filter(Boolean);
+
+  appendAuditLog({
+    action: 'employer_talent_pool_view',
+    actorId: req.user.id,
+    actorRole: req.user.role,
+    targetType: 'talent_pool',
+    targetId: 'all',
+    metadata: { candidateCount: candidates.length },
+  });
+  saveDb();
+
   res.json({ candidates });
 });
 
@@ -3222,10 +3453,104 @@ function getJobEvidenceMatch(userId, jobId) {
   const job = (db.jobs || []).find((j) => j.id === jobId);
   if (!job) return null;
   const role = (db.careerRoles || []).find((r) => (r.relatedJobIds || []).includes(job.id));
-  if (!role) return { matchPct: null, basis: 'none' };
-  const derived = Object.fromEntries(getDerivedSkills(userId).map((s) => [s.skillId, s.level]));
-  const { matchPct } = computeRoleMatchPct(role, derived);
-  return { matchPct, basis: 'career-role', roleId: role.id, roleTitle: role.title };
+  if (!role) {
+    return {
+      matchPct: null,
+      basis: 'none',
+      selfDeclaredMatch: 0,
+      assessedMatch: 0,
+      evidenceBackedMatch: 0,
+      verifiedMatch: 0,
+      matchedSkills: [],
+      missingSkills: [],
+    };
+  }
+
+  const derivedList = getDerivedSkills(userId);
+  const derivedBySkill = Object.fromEntries(derivedList.map((s) => [s.skillId, s]));
+  const derivedLevels = Object.fromEntries(derivedList.map((s) => [s.skillId, s.level]));
+  const { matchPct } = computeRoleMatchPct(role, derivedLevels);
+
+  const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
+  const profile = db.professionalProfiles?.[userId];
+  const declaredSet = new Set(
+    [
+      ...(Array.isArray(profile?.skills) ? profile.skills : []),
+      ...(profile?.headline ? [profile.headline] : []),
+    ]
+      .map((s) => String(s).trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const userCertCourseIds = new Set(
+    (db.certificates || []).filter((c) => c.userId === userId && c.courseId).map((c) => c.courseId)
+  );
+
+  const entries = Object.entries(role.requiredLevels || {});
+  let selfDeclaredSum = 0;
+  let assessedSum = 0;
+  let evidenceBackedSum = 0;
+  let verifiedSum = 0;
+  const matchedSkills = [];
+  const missingSkills = [];
+
+  entries.forEach(([skillId, reqLevel]) => {
+    const skillInfo = skillsById[skillId];
+    const skillName = skillInfo?.name || skillId;
+    const derivedEntry = derivedBySkill[skillId];
+    const level = derivedEntry?.level || 0;
+    const ratio = reqLevel > 0 ? Math.min(1, level / reqLevel) : 0;
+    const sources = derivedEntry?.evidence ? derivedEntry.evidence.split('+') : [];
+
+    const hasSelfDeclared =
+      level > 0 ||
+      declaredSet.has(skillId.toLowerCase()) ||
+      declaredSet.has(skillName.toLowerCase());
+    if (hasSelfDeclared) selfDeclaredSum += level > 0 ? Math.max(0.5, ratio) : 0.7;
+
+    if (sources.includes('assessment')) assessedSum += ratio;
+    if (sources.includes('course') || sources.includes('assessment') || sources.includes('lab')) {
+      evidenceBackedSum += ratio;
+    }
+
+    const hasCertForSkill = Array.from(userCertCourseIds).some((cid) =>
+      (db.courseSkills?.[cid] || []).includes(skillId)
+    );
+    if (hasCertForSkill || sources.includes('lab') || level >= BADGE_LEVEL_THRESHOLD) {
+      verifiedSum += ratio;
+    }
+
+    if (level >= reqLevel) {
+      matchedSkills.push({
+        skillId,
+        name: skillName,
+        level,
+        requiredLevel: reqLevel,
+        evidence: derivedEntry?.evidence || '',
+      });
+    } else {
+      missingSkills.push({
+        skillId,
+        name: skillName,
+        currentLevel: level,
+        requiredLevel: reqLevel,
+        gap: Math.max(0, Math.round((reqLevel - level) * 10) / 10),
+      });
+    }
+  });
+
+  const denom = Math.max(1, entries.length);
+  return {
+    matchPct,
+    basis: 'career-role',
+    roleId: role.id,
+    roleTitle: role.title,
+    selfDeclaredMatch: Math.round((selfDeclaredSum / denom) * 100),
+    assessedMatch: Math.round((assessedSum / denom) * 100),
+    evidenceBackedMatch: Math.round((evidenceBackedSum / denom) * 100),
+    verifiedMatch: Math.round((verifiedSum / denom) * 100),
+    matchedSkills,
+    missingSkills,
+  };
 }
 
 app.get('/api/jobs/:id/evidence-match', requireAuth, (req, res) => {
@@ -3480,24 +3805,95 @@ app.post('/api/assessments/:id/submit', requireAuth, (req, res) => {
 
   let score = 0;
   const correctAnswers = {};
+  const strengths = [];
+  const weaknesses = [];
   assessment.questions.forEach((q) => {
     correctAnswers[q.id] = q.correctIndex;
-    if (Number(answers[q.id]) === q.correctIndex) score += 1;
+    if (Number(answers[q.id]) === q.correctIndex) {
+      score += 1;
+      strengths.push(q.text);
+    } else {
+      weaknesses.push(q.text);
+    }
   });
   const total = assessment.questions.length;
+  const scorePercent = total > 0 ? Math.round((score / total) * 100) : 0;
   const passed = score / total >= ASSESSMENT_PASS_RATIO;
+
+  const skillsById = Object.fromEntries((db.skills || []).map((s) => [s.id, s]));
+  const skillIds = Array.isArray(assessment.skillIds) ? assessment.skillIds : [];
+  const skillEvidence = skillIds.map((sid) => ({
+    skillId: sid,
+    skillName: skillsById[sid]?.name || sid,
+    status: passed ? 'verified' : 'developing',
+    scorePercent,
+  }));
+  const skillGap = passed
+    ? []
+    : skillIds.map((sid) => ({
+        skillId: sid,
+        skillName: skillsById[sid]?.name || sid,
+        gapLevel: Math.max(1, Math.round((ASSESSMENT_PASS_RATIO * 100 - scorePercent) / 10)),
+      }));
+
+  const courseEntries = Object.entries(db.courseSkills || {});
+  const matchingCourseId = courseEntries.find(([, sids]) =>
+    Array.isArray(sids) && sids.some((sid) => skillIds.includes(sid))
+  )?.[0];
+  const matchedCourse = matchingCourseId ? db.courses.find((c) => c.id === matchingCourseId) : null;
+  const recommendedCourse = matchedCourse
+    ? { id: matchedCourse.id, title: matchedCourse.title, price: matchedCourse.price }
+    : null;
+
+  const competenciesById = Object.fromEntries((db.competencies || []).map((c) => [c.id, c]));
+  const careerRelevance = (db.careerRoles || [])
+    .filter((role) => {
+      const roleSkills = new Set([
+        ...Object.keys(role.requiredLevels || {}),
+        ...(role.competencyIds || []).flatMap((cid) => competenciesById[cid]?.skillIds || []),
+      ]);
+      return skillIds.some((sid) => roleSkills.has(sid));
+    })
+    .map((role) => ({ id: role.id, title: role.title, slug: role.slug }));
+
+  const recommendedAction = passed
+    ? 'مهارت شما در پروفایل حرفه‌ای ثبت شد؛ می‌توانید فرصت‌های شغلی مرتبط را بررسی و درخواست دهید.'
+    : recommendedCourse
+    ? `برای پوشش شکاف مهارتی، دوره «${recommendedCourse.title}» را بگذرانید و سپس مجدداً در آزمون شرکت کنید.`
+    : 'سرفصل‌های مرتبط با سوالات نادرست را مرور کرده و دوباره در ارزیابی شرکت کنید.';
 
   if (!db.assessmentResults) db.assessmentResults = {};
   if (!db.assessmentResults[req.user.id]) db.assessmentResults[req.user.id] = {};
   db.assessmentResults[req.user.id][assessment.id] = {
     score,
     total,
+    scorePercent,
     passed,
+    strengths,
+    weaknesses,
+    skillEvidence,
+    skillGap,
+    recommendedAction,
+    recommendedCourse,
+    careerRelevance,
     submittedAt: new Date().toISOString(),
   };
   saveDb();
 
-  res.json({ score, total, passed, correctAnswers });
+  res.json({
+    score,
+    total,
+    scorePercent,
+    passed,
+    correctAnswers,
+    strengths,
+    weaknesses,
+    skillEvidence,
+    skillGap,
+    recommendedAction,
+    recommendedCourse,
+    careerRelevance,
+  });
 });
 
 // ==================== ADMIN-ONLY ENDPOINTS ====================
@@ -3589,19 +3985,87 @@ app.delete('/api/videos/:id', requireRole('admin'), (req, res) => {
   res.json({ ok: true });
 });
 
+const CERTIFICATE_TYPES = ['completion', 'achievement', 'competency_badge'];
+
 app.post('/api/certificates', requireRole('admin'), (req, res) => {
   const code = String(req.body?.code || '').trim().toUpperCase();
   if (!code) return res.status(400).json({ error: 'کد گواهینامه الزامی است.' });
+  const certType = CERTIFICATE_TYPES.includes(req.body?.type) ? req.body.type : 'completion';
   // A duplicate code would make GET /api/certificates/verify return the
   // wrong person's certificate (it looks up the first match) -- the whole
   // point of that endpoint is proving who a code really belongs to.
   if ((db.certificates || []).some((c) => c.code === code)) {
     return res.status(409).json({ error: 'این کد گواهینامه قبلا استفاده شده است.' });
   }
-  const cert = { ...req.body, code };
+  const userId = req.body?.userId ? String(req.body.userId) : undefined;
+  const courseId = req.body?.courseId ? String(req.body.courseId) : undefined;
+  if (
+    userId &&
+    courseId &&
+    (db.certificates || []).some(
+      (c) => c.userId === userId && c.courseId === courseId && (c.type || 'completion') === certType
+    )
+  ) {
+    return res.status(409).json({ error: 'این نوع گواهینامه قبلاً برای این فراگیر و دوره صادر شده است.' });
+  }
+  const cert = {
+    ...req.body,
+    code,
+    type: certType,
+    verificationUrl: req.body?.verificationUrl || `https://academy.plusmaco.ir/verify?code=${code}`,
+    evidence: req.body?.evidence || {
+      source: 'admin_grant',
+      issuedBy: req.user.id,
+      issuedAt: new Date().toISOString(),
+    },
+  };
   db.certificates.unshift(cert);
+  appendAuditLog({
+    action: 'certificate_admin_issued',
+    actorId: req.user.id,
+    actorRole: req.user.role,
+    targetType: 'certificate',
+    targetId: code,
+    metadata: { type: certType, userId: userId || null, courseId: courseId || null },
+  });
   saveDb();
   res.status(201).json({ certificate: cert });
+});
+
+// Phase E: PII-free product analytics endpoint
+const ANALYTICS_EVENTS_CAP = 5000;
+const PII_KEYS = new Set(['email', 'phone', 'mobile', 'name', 'fullname', 'password', 'token', 'ip', 'useragent']);
+
+app.post('/api/analytics/event', (req, res) => {
+  const { event, path: routePath, category, label, meta } = req.body || {};
+  const cleanEvent = String(event || '').trim().slice(0, 80);
+  if (!cleanEvent) {
+    return res.status(400).json({ error: 'نام رویداد الزامی است.' });
+  }
+  const safeMeta = {};
+  if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
+    Object.entries(meta).forEach(([k, v]) => {
+      if (PII_KEYS.has(String(k).toLowerCase())) return;
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        safeMeta[String(k).slice(0, 40)] = typeof v === 'string' ? v.slice(0, 120) : v;
+      }
+    });
+  }
+  db.analyticsEvents = db.analyticsEvents || [];
+  db.analyticsEvents.push({
+    id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    event: cleanEvent,
+    path: String(routePath || '').slice(0, 200),
+    category: String(category || '').slice(0, 60),
+    label: String(label || '').slice(0, 120),
+    meta: safeMeta,
+    timestamp: new Date().toISOString(),
+  });
+  if (db.analyticsEvents.length > ANALYTICS_EVENTS_CAP) {
+    db.analyticsEvents = db.analyticsEvents.slice(db.analyticsEvents.length - ANALYTICS_EVENTS_CAP);
+  }
+  saveDb();
+  res.status(202).json({ ok: true });
 });
 
 app.post('/api/coupons', requireRole('admin'), (req, res) => {
