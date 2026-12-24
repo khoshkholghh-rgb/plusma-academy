@@ -50,6 +50,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
@@ -57,6 +58,7 @@ body {
   background-color: var(--bg);
   color: var(--fg);
   margin: 0;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
