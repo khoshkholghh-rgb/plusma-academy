@@ -43,9 +43,11 @@ export function HomePage() {
 
   const handleSmartSearch = (e: FormEvent) => {
     e.preventDefault();
-    if (searchScope === 'jobs') navigate('/jobs');
-    else if (searchScope === 'paths') navigate('/paths');
-    else navigate('/courses');
+    const q = searchQuery.trim();
+    const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+    if (searchScope === 'jobs') navigate(`/jobs${qs}`);
+    else if (searchScope === 'paths') navigate(`/paths${qs}`);
+    else navigate(`/courses${qs}`);
   };
 
   const featured = publishedCourses.slice(0, 3);
@@ -64,12 +66,12 @@ export function HomePage() {
             </div>
 
             <h1 className="text-[length:var(--pm-text-hero)] font-extrabold leading-[var(--pm-lh-hero)]">
-              مهارت بسازید،{' '}
-              <span className="text-[var(--gold)]">مسیر حرفه ای</span> خود را شکل دهید.
+              مهارت حرفه‌ای،{' '}
+              <span className="text-[var(--gold)]">برای کار واقعی</span>
             </h1>
 
             <p className="text-slate-300 text-base sm:text-lg leading-relaxed max-w-2xl">
-              آموزش مبتنی بر شایستگی، ارزیابی عملی، رزومه سازی استاندارد و اتصال هدفمند به فرصت های شغلی و کارفرمایان اکوسیستم پلاسما.
+              مسیر یادگیری متناسب با هدف شغلی خود را پیدا کنید؛ با تمرین کاربردی، سنجش مهارت و شناخت فرصت‌های کاری پیش بروید.
             </p>
 
             {/* 3 Primary CTAs */}
@@ -78,7 +80,7 @@ export function HomePage() {
                 to="/courses"
                 className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white font-bold text-sm shadow-lg shadow-black/20 transition"
               >
-                <span>یادگیری را شروع کنید</span>
+                <span>انتخاب دوره و مسیر یادگیری</span>
                 <ArrowLeft className="w-4 h-4" />
               </Link>
               <Link
@@ -86,15 +88,18 @@ export function HomePage() {
                 className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl border border-[var(--gold)]/60 text-[var(--gold)] hover:bg-[var(--gold)]/10 font-bold text-sm transition"
               >
                 <Briefcase className="w-4 h-4" />
-                <span>فرصت شغلی پیدا کنید</span>
+                <span>فرصت‌های شغلی</span>
               </Link>
               <Link
-                to="/employers"
+                to="/corporate"
                 className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl border border-white/25 bg-white/5 hover:bg-white/10 text-white font-semibold text-sm transition"
               >
-                <span>نیروی متخصص درخواست کنید</span>
+                <span>آموزش و جذب سازمانی</span>
               </Link>
             </div>
+            <p className="text-[11px] text-slate-300/90">
+              آموزش به‌تنهایی تضمین استخدام نیست؛ مسیر ارزیابی و معرفی را شفاف می‌کنیم.
+            </p>
 
             {/* Smart Search Bar */}
             <form
@@ -186,7 +191,7 @@ export function HomePage() {
         <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <span className="text-xs font-bold text-[var(--primary)]">دوره های برخط، آفلاین ویدئویی و حضوری</span>
+              <span className="text-xs font-bold text-[var(--primary)]">دوره های برخط، دوره ضبط‌شده (پنل آنلاین) و حضوری</span>
               <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">دوره های منتخب آکادمی</h2>
             </div>
             <Link
@@ -379,7 +384,7 @@ export function HomePage() {
               <GraduationCap className="w-8 h-8 text-[var(--primary)]" />
               <h3 className="font-extrabold text-lg">پنل اساتید و فروش دوره</h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                اساتید و متخصصان می توانند دوره های برخط یا آفلاین ویدئویی خود را بارگذاری و عرضه کنند.
+                اساتید و متخصصان می توانند دوره های برخط یا دوره ضبط‌شده (پنل آنلاین) خود را بارگذاری و عرضه کنند.
               </p>
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)]">
                 ورود به پورتال اساتید <ArrowLeft className="w-3.5 h-3.5" />

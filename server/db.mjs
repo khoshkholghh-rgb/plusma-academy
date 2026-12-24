@@ -70,6 +70,23 @@ export function createDatabaseAdapter(dataDir) {
     }));
     parsed.entitlements = parsed.entitlements || [];
 
+    // A14/A09: Backfill distinct thematic course covers & default version for core courses
+    const LEGACY_COVERS = new Set(['/img/dept-engineering.jpg', '/img/dept-finance.jpg', '/img/dept-general.jpg']);
+    const seedCoursesById = Object.fromEntries((seed.courses || []).map((c) => [c.id, c]));
+    if (Array.isArray(parsed.courses)) {
+      parsed.courses = parsed.courses.map((c) => {
+        const sc = seedCoursesById[c.id];
+        if (!sc) return c;
+        const upgradedCover = LEGACY_COVERS.has(c.bannerImg) ? sc.bannerImg : c.bannerImg;
+        return {
+          ...c,
+          bannerImg: upgradedCover || sc.bannerImg,
+          version: c.version || '1.0.0',
+          updatePolicy: c.updatePolicy || 'free_updates',
+        };
+      });
+    }
+
     // Phase A & B: Audit logs, video watch progress, and PII-free analytics.
     parsed.auditLogs = parsed.auditLogs || [];
     parsed.lessonWatchProgress = parsed.lessonWatchProgress || {};

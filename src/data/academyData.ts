@@ -14,8 +14,8 @@ export interface Course {
   dept: Exclude<DepartmentId, 'all'>;
   deptLabel: string;
   bannerImg: string;
-  format: 'حضوری' | 'آنلاین' | 'آفلاین ویدئویی' | 'حضوری / آنلاین' | 'رایگان';
-  deliveryType: 'برخط' | 'آفلاین ویدئویی' | 'حضوری' | 'ترکیبی';
+  format: 'حضوری' | 'آنلاین' | 'دوره ضبط‌شده' | 'آفلاین ویدئویی' | 'حضوری / آنلاین' | 'رایگان';
+  deliveryType: 'برخط' | 'دوره ضبط‌شده' | 'آفلاین ویدئویی' | 'حضوری' | 'ترکیبی';
   duration: string;
   sessions: string;
   level: 'مقدماتی' | 'میانی' | 'پیشرفته' | 'جامع';
@@ -49,6 +49,8 @@ export interface Course {
   rejectionReason?: string;
   reviewHistory?: { decision: 'approve' | 'reject'; reason: string; reviewedBy: string; reviewedAt: string }[];
   isPresale?: boolean;
+  version?: string;
+  updatePolicy?: string;
   policies?: {
     access: string;
     support: string;
@@ -58,9 +60,13 @@ export interface Course {
     ready: boolean;
     checkoutAllowed: boolean;
     isPresale: boolean;
+    partialUpload?: boolean;
     readinessStatus: 'ready' | 'presale' | 'not_ready';
     totalTopics: number;
     uploadedVideosCount: number;
+    missingVideosCount?: number;
+    videoCoveragePct?: number;
+    expectedReadyAt?: string | null;
     reasons: string[];
     policies: {
       access: string;
@@ -98,7 +104,7 @@ export interface CalendarEvent {
   format: string;
   startDate: string;
   schedule: string;
-  status: 'در حال ثبت نام' | 'ثبت نام آزاد' | 'تکمیل ظرفیت';
+  status: 'در حال ثبت نام' | 'ثبت نام آزاد' | 'تکمیل ظرفیت' | 'برگزار شده';
 }
 
 export interface CertificateRecord {
@@ -329,7 +335,7 @@ export const COURSES: Course[] = [
     title: 'دوره جامع کنترل کیفیت ساختمان',
     dept: 'engineering',
     deptLabel: 'فنی و مهندسی',
-    bannerImg: '/img/dept-engineering.jpg',
+    bannerImg: '/img/covers/qc-building-pro.svg',
     format: 'حضوری / آنلاین',
     deliveryType: 'ترکیبی',
     duration: '۴۲ ساعت (۱۴ جلسه ۳ ساعته)',
@@ -366,7 +372,7 @@ export const COURSES: Course[] = [
     title: 'دوره جامع ۰ تا ۱۰۰ مالیات (برخط + ویدئویی)',
     dept: 'finance',
     deptLabel: 'مالی و حسابداری',
-    bannerImg: '/img/dept-finance.jpg',
+    bannerImg: '/img/covers/tax-0-100.svg',
     format: 'حضوری / آنلاین',
     deliveryType: 'برخط',
     duration: '۴۰ ساعت + کارگاه لایحه',
@@ -404,7 +410,7 @@ export const COURSES: Course[] = [
     title: 'کارشناس مالی پروژه (بسته آفلاین ویدئویی)',
     dept: 'finance',
     deptLabel: 'مالی و حسابداری',
-    bannerImg: '/img/dept-finance.jpg',
+    bannerImg: '/img/covers/project-finance-expert.svg',
     format: 'آفلاین ویدئویی',
     deliveryType: 'آفلاین ویدئویی',
     duration: '۳۶ ساعت ویدئو HD + فایل اکسل',
@@ -441,7 +447,7 @@ export const COURSES: Course[] = [
     title: 'متره، برآورد و صورت وضعیت نویسی',
     dept: 'engineering',
     deptLabel: 'فنی و مهندسی',
-    bannerImg: '/img/dept-engineering.jpg',
+    bannerImg: '/img/covers/metre-estimator.svg',
     format: 'آفلاین ویدئویی',
     deliveryType: 'آفلاین ویدئویی',
     duration: '۳۲ ساعت ویدئو + نقشه واقعی',
@@ -478,7 +484,7 @@ export const COURSES: Course[] = [
     title: 'دوره جامع اکسل و INDEX MATCH',
     dept: 'general',
     deptLabel: 'عمومی و دیجیتال',
-    bannerImg: '/img/dept-general.jpg',
+    bannerImg: '/img/covers/excel-index-match.svg',
     format: 'آفلاین ویدئویی',
     deliveryType: 'آفلاین ویدئویی',
     duration: '۲۴ ساعت ویدئو پروژه محور',
@@ -515,7 +521,7 @@ export const COURSES: Course[] = [
     title: 'دوره ICDL کاربردی',
     dept: 'general',
     deptLabel: 'عمومی و دیجیتال',
-    bannerImg: '/img/dept-general.jpg',
+    bannerImg: '/img/covers/icdl-practical.svg',
     format: 'حضوری',
     deliveryType: 'حضوری',
     duration: '۳۰ ساعت کارگاهی',
@@ -719,7 +725,7 @@ export const INSTRUCTORS: Instructor[] = [
   },
 ];
 
-export const CALENDAR_EVENTS: CalendarEvent[] = [
+export const CALENDAR_EVENTS: (CalendarEvent & { isoDate?: string })[] = [
   {
     id: 'ev-1',
     courseId: 'qc-building-pro',
@@ -727,6 +733,7 @@ export const CALENDAR_EVENTS: CalendarEvent[] = [
     deptLabel: 'فنی و مهندسی',
     format: 'حضوری (اصفهان)',
     startDate: 'دی ۱۴۰۵',
+    isoDate: '2027-01-10',
     schedule: 'پنجشنبه ها ۹ تا ۱۲ (۱۴ جلسه)',
     status: 'در حال ثبت نام',
   },
@@ -737,6 +744,7 @@ export const CALENDAR_EVENTS: CalendarEvent[] = [
     deptLabel: 'مالی و حسابداری',
     format: 'حضوری + آنلاین',
     startDate: 'دی ۱۴۰۵',
+    isoDate: '2027-01-15',
     schedule: 'شنبه و سه شنبه ۱۷ تا ۲۱',
     status: 'در حال ثبت نام',
   },
@@ -747,17 +755,19 @@ export const CALENDAR_EVENTS: CalendarEvent[] = [
     deptLabel: 'فنی و مهندسی',
     format: 'آنلاین (وبینار)',
     startDate: '۲۸ آذر ۱۴۰۵',
+    isoDate: '2026-12-18',
     schedule: 'جمعه ۱۸ تا ۲۰',
-    status: 'ثبت نام آزاد',
+    status: 'برگزار شده',
   },
   {
     id: 'ev-4',
     courseId: 'excel-index-match',
     title: 'دوره جامع اکسل و INDEX MATCH',
     deptLabel: 'عمومی و دیجیتال',
-    format: 'آفلاین ویدئویی + رفع اشکال',
+    format: 'دوره ضبط‌شده (پنل آنلاین) + رفع اشکال',
     startDate: 'بهمن ۱۴۰۵',
-    schedule: 'دسترسی فوری به تمام ویدئوها',
+    isoDate: '2027-01-25',
+    schedule: 'دسترسی فوری به پنل آنلاین',
     status: 'در حال ثبت نام',
   },
   {
@@ -765,9 +775,10 @@ export const CALENDAR_EVENTS: CalendarEvent[] = [
     courseId: 'project-finance-expert',
     title: 'کارشناس مالی پروژه و بیمه ماده ۳۸',
     deptLabel: 'مالی و حسابداری',
-    format: 'آفلاین ویدئویی',
+    format: 'دوره ضبط‌شده (پنل آنلاین)',
     startDate: 'اسفند ۱۴۰۵',
-    schedule: 'دسترسی همیشگی',
+    isoDate: '2027-02-20',
+    schedule: 'دسترسی در پنل آنلاین',
     status: 'در حال ثبت نام',
   },
 ];

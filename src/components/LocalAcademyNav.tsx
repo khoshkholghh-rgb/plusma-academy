@@ -35,6 +35,7 @@ const NAV_CATEGORIES = [
     label: 'آموزش و مسیر',
     items: [
       { to: '/courses', label: 'کاتالوگ دوره‌ها' },
+      { to: '/packages', label: 'بسته‌های آموزشی' },
       { to: '/paths', label: 'مسیر یادگیری' },
       { to: '/free-lessons', label: 'درس‌های رایگان' },
       { to: '/assessments', label: 'مرکز ارزیابی مهارت' },
@@ -47,6 +48,7 @@ const NAV_CATEGORIES = [
     label: 'بازار کار و سازمان',
     items: [
       { to: '/copilot', label: 'دستیار مسیر شغلی' },
+      { to: '/career/resume', label: 'رزومه ساز استاندارد' },
       { to: '/jobs', label: 'فرصت‌های شغلی' },
       { to: '/employers', label: 'پنل کارفرمایان' },
       { to: '/corporate', label: 'آموزش سازمانی' },

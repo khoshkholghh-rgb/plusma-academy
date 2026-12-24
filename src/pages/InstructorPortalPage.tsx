@@ -30,7 +30,7 @@ import { usePageMeta } from '../lib/seo';
 const INSTRUCTOR_BENEFITS = [
   {
     icon: Video,
-    title: 'انتشار دوره برخط و آفلاین ویدئویی',
+    title: 'انتشار دوره برخط و دوره ضبط‌شده',
     desc: 'زیرساخت اختصاصی میزبانی ویدئو، جلسات زنده و فایل‌های تمرینی کارگاهی بدون دغدغه فنی.',
   },
   {
@@ -118,7 +118,7 @@ function InstructorPortalContent() {
   const [instructorName, setInstructorName] = useState(user?.name || '');
   const [title, setTitle] = useState('');
   const [dept, setDept] = useState<Exclude<DepartmentId, 'all'>>('engineering');
-  const [deliveryType, setDeliveryType] = useState<'برخط' | 'آفلاین ویدئویی'>('آفلاین ویدئویی');
+  const [deliveryType, setDeliveryType] = useState<'برخط' | 'دوره ضبط‌شده'>('دوره ضبط‌شده');
   const [duration, setDuration] = useState('۲۰ ساعت ویدئو HD');
   const [priceNum, setPriceNum] = useState('9500000');
   const [desc, setDesc] = useState('');
@@ -173,7 +173,7 @@ function InstructorPortalContent() {
       dept,
       deptLabel: deptLabelMap[dept],
       bannerImg: coverPreview,
-      format: deliveryType === 'برخط' ? 'آنلاین' : 'آفلاین ویدئویی',
+      format: deliveryType === 'برخط' ? 'آنلاین' : 'دوره ضبط‌شده',
       deliveryType,
       duration: duration.trim() || '۲۰ ساعت',
       sessions: deliveryType === 'برخط' ? '۸ جلسه آنلاین زنده' : '۱۶ ویدئو آموزشی ضبط شده',
@@ -196,7 +196,7 @@ function InstructorPortalContent() {
         ],
       },
       previewVideoUrl: previewVideoUrl.trim() || undefined,
-      badge: deliveryType === 'آفلاین ویدئویی' ? 'آفلاین ویدئویی' : 'برخط زنده',
+      badge: deliveryType === 'دوره ضبط‌شده' ? 'دوره ضبط‌شده' : 'برخط زنده',
       status: 'pending',
       salesCount: 0,
     };
@@ -326,10 +326,10 @@ function InstructorPortalContent() {
               <label className="block text-xs font-bold mb-1">نوع ارائه دوره</label>
               <select
                 value={deliveryType}
-                onChange={(e) => setDeliveryType(e.target.value as 'برخط' | 'آفلاین ویدئویی')}
+                onChange={(e) => setDeliveryType(e.target.value as 'برخط' | 'دوره ضبط‌شده')}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
               >
-                <option value="آفلاین ویدئویی">آفلاین ویدئویی (فروش پکیج)</option>
+                <option value="دوره ضبط‌شده">دوره ضبط‌شده (فروش پکیج)</option>
                 <option value="برخط">برخط (کلاس آنلاین زنده)</option>
               </select>
             </div>
@@ -467,7 +467,7 @@ function InstructorPortalContent() {
               <span>مزایای تدریس در پلاسما آکادمی</span>
             </div>
             <ul className="text-xs text-slate-300 space-y-2 leading-relaxed">
-              <li>• امکان فروش همزمان دوره های برخط (زنده) و بسته های آفلاین ویدئویی</li>
+              <li>• امکان فروش همزمان دوره های برخط (زنده) و بسته های دوره ضبط‌شده</li>
               <li>• اتصال مستقیم به سبد خرید، کد تخفیف و صدور گواهینامه قابل استعلام</li>
               <li>• معرفی و تبلیغ در تریبون، آپارات و اکوسیستم پلاسما</li>
             </ul>

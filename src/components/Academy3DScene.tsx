@@ -1,9 +1,14 @@
+import { useReducedMotion } from 'framer-motion';
 import { useState, type MouseEvent } from 'react';
 
 export function Academy3DScene() {
+  const prefersReduced = useReducedMotion();
+  const [paused, setPaused] = useState(false);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const motionDisabled = Boolean(prefersReduced) || paused;
 
   const handleMove = (e: MouseEvent<HTMLDivElement>) => {
+    if (motionDisabled) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width - 0.5;
     const y = (e.clientY - rect.top) / rect.height - 0.5;
@@ -22,17 +27,25 @@ export function Academy3DScene() {
       <div
         className="card-3d rounded-3xl bg-[var(--navy-deep)] border border-white/15 p-6 space-y-5 shadow-2xl"
         style={{
-          transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+          transform: motionDisabled ? 'none' : `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
         }}
       >
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center justify-between text-xs gap-2">
           <span className="font-bold text-[var(--primary)]">مدار سه بعدی شایستگی تا اشتغال</span>
-          <span className="px-2.5 py-0.5 rounded-md bg-[var(--primary)]/20 text-[var(--primary)] font-semibold">
-            3D Interactive
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setPaused((v) => !v);
+              setTilt({ rx: 0, ry: 0 });
+            }}
+            aria-pressed={motionDisabled}
+            className="px-2.5 py-1 rounded-md bg-[var(--primary)]/20 text-[var(--primary)] font-semibold hover:bg-[var(--primary)]/30 transition"
+          >
+            {motionDisabled ? 'حالت ثابت' : '3D تعاملی'}
+          </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 layer-3d-float">
+        <div className={`grid grid-cols-2 gap-3 ${motionDisabled ? '' : 'layer-3d-float'}`}>
           <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1.5">
             <div className="text-xs font-bold text-[var(--primary)]">۱. نیازسنجی و آموزش</div>
             <div className="text-xs text-slate-300 leading-relaxed">مسیرهای مهارتی بر پایه نیاز واقعی بازار کار</div>

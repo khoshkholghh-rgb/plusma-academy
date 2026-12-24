@@ -14,9 +14,9 @@ export function CoursesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialDept = (searchParams.get('dept') as DepartmentId) || 'all';
   const [dept, setDept] = useState<DepartmentId>(initialDept);
-  const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'آفلاین ویدئویی' | 'برخط' | 'حضوری'>('all');
+  const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'دوره ضبط‌شده' | 'برخط' | 'حضوری'>('all');
   const [sort, setSort] = useState<'default' | 'price-asc' | 'price-desc'>('default');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => searchParams.get('q') || '');
 
   const { publishedCourses, addToCart, compareIds, toggleCompare, setCompareOpen } = useAcademy();
 
@@ -33,6 +33,7 @@ export function CoursesPage() {
       const matchDelivery =
         deliveryFilter === 'all' ||
         c.deliveryType === deliveryFilter ||
+        (deliveryFilter === 'دوره ضبط‌شده' && c.deliveryType === 'آفلاین ویدئویی') ||
         (deliveryFilter === 'برخط' && c.deliveryType === 'ترکیبی');
       const matchQ =
         !q ||
@@ -88,11 +89,11 @@ export function CoursesPage() {
             <SlidersHorizontal className="w-4 h-4 text-[var(--muted)] shrink-0" />
             <select
               value={deliveryFilter}
-              onChange={(e) => setDeliveryFilter(e.target.value as 'all' | 'آفلاین ویدئویی' | 'برخط' | 'حضوری')}
+              onChange={(e) => setDeliveryFilter(e.target.value as 'all' | 'دوره ضبط‌شده' | 'برخط' | 'حضوری')}
               className="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold"
             >
-              <option value="all">همه نوع ها (برخط، ویدئویی، حضوری)</option>
-              <option value="آفلاین ویدئویی">فقط دوره های آفلاین ویدئویی</option>
+              <option value="all">همه نوع ها (برخط، ضبط‌شده، حضوری)</option>
+              <option value="دوره ضبط‌شده">دوره‌های ضبط‌شده (تماشا در پنل آنلاین)</option>
               <option value="برخط">دوره های برخط (آنلاین)</option>
               <option value="حضوری">دوره های حضوری (اصفهان)</option>
             </select>

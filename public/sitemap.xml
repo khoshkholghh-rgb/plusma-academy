@@ -20,4 +20,20 @@
   <url><loc>https://academy.plusmaco.ir/about</loc><priority>0.5</priority></url>
   <url><loc>https://academy.plusmaco.ir/privacy</loc><priority>0.3</priority></url>
   <url><loc>https://academy.plusmaco.ir/support</loc><priority>0.5</priority></url>
+  <url><loc>https://academy.plusmaco.ir/courses/qc-building-pro</loc><priority>0.85</priority></url>
+  <url><loc>https://academy.plusmaco.ir/courses/tax-0-100</loc><priority>0.85</priority></url>
+  <url><loc>https://academy.plusmaco.ir/courses/project-finance-expert</loc><priority>0.85</priority></url>
+  <url><loc>https://academy.plusmaco.ir/courses/metre-estimator</loc><priority>0.85</priority></url>
+  <url><loc>https://academy.plusmaco.ir/courses/excel-index-match</loc><priority>0.85</priority></url>
+  <url><loc>https://academy.plusmaco.ir/courses/icdl-practical</loc><priority>0.85</priority></url>
+  <url><loc>https://academy.plusmaco.ir/packages/pkg-technical-office</loc><priority>0.8</priority></url>
+  <url><loc>https://academy.plusmaco.ir/packages/pkg-construction-finance</loc><priority>0.8</priority></url>
+  <url><loc>https://academy.plusmaco.ir/packages/pkg-job-readiness</loc><priority>0.8</priority></url>
+  <url><loc>https://academy.plusmaco.ir/packages/pkg-project-management</loc><priority>0.8</priority></url>
+  <url><loc>https://academy.plusmaco.ir/jobs/job-project-control</loc><priority>0.75</priority></url>
+  <url><loc>https://academy.plusmaco.ir/jobs/job-contractor-accountant</loc><priority>0.75</priority></url>
+  <url><loc>https://academy.plusmaco.ir/jobs/job-qc-engineer</loc><priority>0.75</priority></url>
+  <url><loc>https://academy.plusmaco.ir/articles/tax-mistakes</loc><priority>0.75</priority></url>
+  <url><loc>https://academy.plusmaco.ir/articles/qc-itp</loc><priority>0.75</priority></url>
+  <url><loc>https://academy.plusmaco.ir/articles/excel-dashboard</loc><priority>0.75</priority></url>
 </urlset>

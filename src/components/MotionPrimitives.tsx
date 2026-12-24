@@ -1,4 +1,4 @@
-import { motion, useMotionValue, useSpring, useTransform, type HTMLMotionProps } from 'framer-motion';
+import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, type HTMLMotionProps } from 'framer-motion';
 import type { MouseEvent } from 'react';
 
 export function Reveal({
@@ -10,6 +10,10 @@ export function Reveal({
   delay?: number;
   className?: string;
 }) {
+  const prefersReduced = useReducedMotion();
+  if (prefersReduced) {
+    return <div className={className}>{children}</div>;
+  }
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -28,9 +32,10 @@ export function MotionCard({
   className = '',
   ...props
 }: HTMLMotionProps<'div'>) {
+  const prefersReduced = useReducedMotion();
   return (
     <motion.div
-      whileHover={{ y: -4 }}
+      whileHover={prefersReduced ? undefined : { y: -4 }}
       transition={{ type: 'spring', stiffness: 320, damping: 24 }}
       className={className}
       {...props}
@@ -49,6 +54,7 @@ export function Tilt3DCard({
   className?: string;
   intensity?: number;
 }) {
+  const prefersReduced = useReducedMotion();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
 
@@ -62,6 +68,7 @@ export function Tilt3DCard({
   });
 
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    if (prefersReduced) return;
     const rect = e.currentTarget.getBoundingClientRect();
     x.set((e.clientX - rect.left) / rect.width - 0.5);
     y.set((e.clientY - rect.top) / rect.height - 0.5);
@@ -71,6 +78,10 @@ export function Tilt3DCard({
     x.set(0);
     y.set(0);
   };
+
+  if (prefersReduced) {
+    return <div className={`h-full ${className}`}>{children}</div>;
+  }
 
   return (
     <div style={{ perspective: 900 }} className="h-full">
@@ -89,6 +100,10 @@ export function Tilt3DCard({
 }
 
 export function PageTransition({ children }: { children: React.ReactNode }) {
+  const prefersReduced = useReducedMotion();
+  if (prefersReduced) {
+    return <>{children}</>;
+  }
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}

@@ -108,6 +108,11 @@ function AcademyShell() {
   const { pathname } = useLocation();
 
   useEffect(() => {
+    setMobileMenuOpen(false);
+    setLocalMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (mobileMenuOpen) {

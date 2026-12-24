@@ -148,7 +148,11 @@ export function CorporatePage() {
   const [teamSize, setTeamSize] = useState('۱۰ تا ۲۵ نفر');
   const [topic, setTopic] = useState('کنترل کیفیت و دفتر فنی');
   const [notes, setNotes] = useState('');
-  const [submitted, setSubmitted] = useState(false);
+  const [submittedInquiry, setSubmittedInquiry] = useState<{
+    trackingCode?: string;
+    status?: string;
+    assignedUnit?: string;
+  } | null>(null);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: FormEvent) => {
@@ -159,11 +163,14 @@ export function CorporatePage() {
     }
     setError('');
     try {
-      await apiFetch('/api/corporate/inquiries', {
-        method: 'POST',
-        body: JSON.stringify({ company, contactName, phone, teamSize, topic, notes }),
-      });
-      setSubmitted(true);
+      const res = await apiFetch<{ inquiry?: { trackingCode?: string; status?: string; assignedUnit?: string } }>(
+        '/api/corporate/inquiries',
+        {
+          method: 'POST',
+          body: JSON.stringify({ company, contactName, phone, teamSize, topic, notes }),
+        }
+      );
+      setSubmittedInquiry(res?.inquiry || {});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در ارسال درخواست');
     }
@@ -216,16 +223,28 @@ export function CorporatePage() {
         </div>
 
         <div className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
-          {submitted ? (
+          {submittedInquiry ? (
             <div className="py-10 text-center space-y-4">
               <CheckCircle2 className="w-12 h-12 text-[var(--success)] mx-auto" />
               <h2 className="font-extrabold text-xl">درخواست آموزش سازمانی ثبت شد</h2>
+              {submittedInquiry.trackingCode && (
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-xs font-bold">
+                  <span>کد پیگیری:</span>
+                  <span dir="ltr" className="text-[var(--primary)] font-mono">
+                    {submittedInquiry.trackingCode}
+                  </span>
+                </div>
+              )}
+              <p className="text-xs text-[var(--muted)]">
+                وضعیت: <strong className="text-[var(--fg)]">{submittedInquiry.status || 'دریافت شده'}</strong>
+                {submittedInquiry.assignedUnit ? ` • مسئول پیگیری: ${submittedInquiry.assignedUnit}` : ''}
+              </p>
               <p className="text-sm text-[var(--muted)]">
                 کارشناسان آموزش سازمانی پلاسما آکادمی برای هماهنگی جلسه نیازسنجی با «{company}» تماس می گیرند.
               </p>
               <button
                 type="button"
-                onClick={() => setSubmitted(false)}
+                onClick={() => setSubmittedInquiry(null)}
                 className="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold"
               >
                 ثبت درخواست جدید

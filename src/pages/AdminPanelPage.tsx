@@ -242,7 +242,7 @@ function AdminPanelContent() {
   // Course form state
   const [cTitle, setCTitle] = useState('');
   const [cDept, setCDept] = useState<Exclude<DepartmentId, 'all'>>('engineering');
-  const [cDelivery, setCDelivery] = useState<'برخط' | 'آفلاین ویدئویی' | 'حضوری'>('آفلاین ویدئویی');
+  const [cDelivery, setCDelivery] = useState<'برخط' | 'دوره ضبط‌شده' | 'حضوری'>('دوره ضبط‌شده');
   const [cPrice, setCPrice] = useState('12000000');
   const [cDuration, setCDuration] = useState('۲۴ ساعت ویدئو + تمرین');
   const [cDesc, setCDesc] = useState('');
@@ -310,7 +310,7 @@ function AdminPanelContent() {
           : cDept === 'finance'
           ? '/img/dept-finance.jpg'
           : '/img/dept-general.jpg',
-      format: cDelivery === 'برخط' ? 'آنلاین' : cDelivery === 'حضوری' ? 'حضوری' : 'آفلاین ویدئویی',
+      format: cDelivery === 'برخط' ? 'آنلاین' : cDelivery === 'حضوری' ? 'حضوری' : 'دوره ضبط‌شده',
       deliveryType: cDelivery,
       duration: cDuration.trim(),
       sessions: 'مطابق سرفصل دوره',
@@ -774,10 +774,10 @@ function AdminPanelContent() {
               </select>
               <select
                 value={cDelivery}
-                onChange={(e) => setCDelivery(e.target.value as 'برخط' | 'آفلاین ویدئویی' | 'حضوری')}
+                onChange={(e) => setCDelivery(e.target.value as 'برخط' | 'دوره ضبط‌شده' | 'حضوری')}
                 className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold"
               >
-                <option value="آفلاین ویدئویی">آفلاین ویدئویی</option>
+                <option value="دوره ضبط‌شده">دوره ضبط‌شده</option>
                 <option value="برخط">برخط (آنلاین)</option>
                 <option value="حضوری">حضوری</option>
               </select>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg-pf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E1F2C"/>
+      <stop offset="100%" stop-color="#142B3B"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg-pf)"/>
+  <rect x="465" y="75" width="265" height="300" rx="18" fill="#1B364A" stroke="#22C55E" stroke-opacity="0.45" stroke-width="2"/>
+  <path d="M500 285 L545 240 L590 258 L645 180 L695 200" fill="none" stroke="#F7931E" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="545" cy="240" r="5" fill="#F7931E"/>
+  <circle cx="590" cy="258" r="5" fill="#F7931E"/>
+  <circle cx="645" cy="180" r="5" fill="#22C55E"/>
+  <circle cx="695" cy="200" r="5" fill="#22C55E"/>
+  <rect x="495" y="102" width="205" height="44" rx="10" fill="#0E1F2C"/>
+  <text x="598" y="130" text-anchor="middle" fill="#22C55E" font-family="sans-serif" font-size="16" font-weight="700">جریان نقد و صورت‌وضعیت</text>
+  <rect x="495" y="308" width="205" height="40" rx="10" fill="#0E1F2C"/>
+  <text x="598" y="333" text-anchor="middle" fill="#CBD5E1" font-family="sans-serif" font-size="14" font-weight="700">ماده ۳۸ • تنخواه • کسور</text>
+  <g text-anchor="end" font-family="sans-serif">
+    <rect x="275" y="88" width="140" height="30" rx="15" fill="#F7931E" fill-opacity="0.18"/>
+    <text x="400" y="108" fill="#F7931E" font-size="14" font-weight="700">مالی و پیمانکاری</text>
+    <text x="415" y="175" fill="#FFFFFF" font-size="34" font-weight="800">کارشناس مالی</text>
+    <text x="415" y="220" fill="#F7931E" font-size="32" font-weight="800">پروژه و کارگاه</text>
+    <text x="415" y="270" fill="#CBD5E1" font-size="17">۳۶ ساعت دوره ضبط‌شده (پنل آنلاین)</text>
+    <text x="415" y="305" fill="#94A3B8" font-size="15">کنترل هزینه، نقدینگی و بیمه پیمانکاری</text>
+  </g>
+</svg>

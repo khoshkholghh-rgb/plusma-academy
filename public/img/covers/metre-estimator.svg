@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg-me" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E1F2C"/>
+      <stop offset="100%" stop-color="#142B3B"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg-me)"/>
+  <rect x="465" y="75" width="265" height="300" rx="18" fill="#1B364A" stroke="#F7931E" stroke-opacity="0.5" stroke-width="2"/>
+  <rect x="495" y="110" width="205" height="140" rx="10" fill="#0E1F2C" stroke="#38BDF8" stroke-opacity="0.45"/>
+  <path d="M515 220 V140 H610 V175 H675 V220 Z" fill="none" stroke="#38BDF8" stroke-width="2.5"/>
+  <path d="M565 140 V220 M515 180 H610" stroke="#38BDF8" stroke-opacity="0.5" stroke-dasharray="4 4"/>
+  <rect x="495" y="270" width="205" height="75" rx="12" fill="#0E1F2C"/>
+  <text x="598" y="302" text-anchor="middle" fill="#F7931E" font-family="sans-serif" font-size="16" font-weight="700">نقشه متره + فهرست بها</text>
+  <text x="598" y="328" text-anchor="middle" fill="#CBD5E1" font-family="sans-serif" font-size="14">ریزمتره • برآورد • تعدیل</text>
+  <g text-anchor="end" font-family="sans-serif">
+    <rect x="275" y="88" width="140" height="30" rx="15" fill="#F7931E" fill-opacity="0.18"/>
+    <text x="400" y="108" fill="#F7931E" font-size="14" font-weight="700">فنی و دفتر فنی</text>
+    <text x="415" y="175" fill="#FFFFFF" font-size="34" font-weight="800">متره، برآورد و</text>
+    <text x="415" y="220" fill="#F7931E" font-size="32" font-weight="800">صورت‌وضعیت</text>
+    <text x="415" y="270" fill="#CBD5E1" font-size="17">۳۲ ساعت دوره ضبط‌شده + نقشه واقعی</text>
+    <text x="415" y="305" fill="#94A3B8" font-size="15">تعدیل آحاد بها و مستندسازی دفتر فنی</text>
+  </g>
+</svg>

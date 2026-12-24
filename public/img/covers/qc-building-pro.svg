@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg-qc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E1F2C"/>
+      <stop offset="100%" stop-color="#142B3B"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg-qc)"/>
+  <g opacity="0.12" stroke="#F7931E" stroke-width="1">
+    <path d="M0 90 H800 M0 180 H800 M0 270 H800 M0 360 H800"/>
+    <path d="M160 0 V450 M320 0 V450 M480 0 V450 M640 0 V450"/>
+  </g>
+  <rect x="460" y="65" width="270" height="320" rx="18" fill="#1B364A" stroke="#F7931E" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="490" y="100" width="210" height="24" rx="6" fill="#F7931E" fill-opacity="0.22"/>
+  <rect x="520" y="107" width="150" height="10" rx="5" fill="#F7931E"/>
+  <g transform="translate(495,150)">
+    <rect width="24" height="24" rx="6" fill="#22C55E"/>
+    <path d="M6 12 l4 4 l8 -8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="38" y="6" width="155" height="12" rx="6" fill="#CBD5E1" fill-opacity="0.7"/>
+  </g>
+  <g transform="translate(495,195)">
+    <rect width="24" height="24" rx="6" fill="#22C55E"/>
+    <path d="M6 12 l4 4 l8 -8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="38" y="6" width="130" height="12" rx="6" fill="#CBD5E1" fill-opacity="0.7"/>
+  </g>
+  <g transform="translate(495,240)">
+    <rect width="24" height="24" rx="6" fill="#F7931E"/>
+    <path d="M12 6 v7 M12 17 v1" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="38" y="6" width="145" height="12" rx="6" fill="#F7931E" fill-opacity="0.6"/>
+  </g>
+  <rect x="495" y="295" width="200" height="58" rx="12" fill="#0E1F2C" stroke="#22C55E" stroke-opacity="0.5"/>
+  <text x="595" y="330" text-anchor="middle" fill="#22C55E" font-family="sans-serif" font-size="18" font-weight="700">ITP • NCR • QC</text>
+  <g text-anchor="end" font-family="sans-serif">
+    <rect x="275" y="88" width="140" height="30" rx="15" fill="#F7931E" fill-opacity="0.18"/>
+    <text x="400" y="108" fill="#F7931E" font-size="14" font-weight="700">فنی و مهندسی</text>
+    <text x="415" y="175" fill="#FFFFFF" font-size="34" font-weight="800">کنترل کیفیت</text>
+    <text x="415" y="220" fill="#F7931E" font-size="32" font-weight="800">ساختمان (QC)</text>
+    <text x="415" y="270" fill="#CBD5E1" font-size="17">۱۴ جلسه ۳ ساعته • ۴۲ ساعت کارگاهی</text>
+    <text x="415" y="305" fill="#94A3B8" font-size="15">فرم بازرسی • ITP • مدیریت عدم انطباق</text>
+  </g>
+</svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg-tax" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E1F2C"/>
+      <stop offset="100%" stop-color="#193447"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg-tax)"/>
+  <circle cx="620" cy="225" r="155" fill="#F7931E" fill-opacity="0.08"/>
+  <rect x="475" y="70" width="250" height="310" rx="18" fill="#1B364A" stroke="#F7931E" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="505" y="102" width="190" height="38" rx="10" fill="#0E1F2C"/>
+  <text x="600" y="127" text-anchor="middle" fill="#F7931E" font-family="sans-serif" font-size="16" font-weight="700">پرونده و لایحه مالیاتی</text>
+  <rect x="505" y="160" width="190" height="14" rx="7" fill="#CBD5E1" fill-opacity="0.55"/>
+  <rect x="505" y="190" width="150" height="14" rx="7" fill="#CBD5E1" fill-opacity="0.4"/>
+  <rect x="505" y="220" width="175" height="14" rx="7" fill="#CBD5E1" fill-opacity="0.55"/>
+  <rect x="505" y="262" width="190" height="84" rx="12" fill="#0E1F2C" stroke="#F7931E" stroke-opacity="0.4"/>
+  <text x="600" y="298" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-size="16" font-weight="700">سامانه مودیان + VAT</text>
+  <text x="600" y="325" text-anchor="middle" fill="#22C55E" font-family="sans-serif" font-size="14" font-weight="700">۴۰ ساعت + کارگاه لایحه</text>
+  <g text-anchor="end" font-family="sans-serif">
+    <rect x="275" y="88" width="140" height="30" rx="15" fill="#F7931E" fill-opacity="0.18"/>
+    <text x="400" y="108" fill="#F7931E" font-size="14" font-weight="700">مالی و حسابداری</text>
+    <text x="415" y="175" fill="#FFFFFF" font-size="34" font-weight="800">۰ تا ۱۰۰ مالیات</text>
+    <text x="415" y="220" fill="#F7931E" font-size="30" font-weight="800">و دفاع مالیاتی</text>
+    <text x="415" y="270" fill="#CBD5E1" font-size="17">ارزش افزوده • تکلیفی • عملکرد</text>
+    <text x="415" y="305" fill="#94A3B8" font-size="15">تطبیق صورتحساب و هیئت حل اختلاف</text>
+  </g>
+</svg>

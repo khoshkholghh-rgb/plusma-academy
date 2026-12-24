@@ -83,7 +83,7 @@ function getFormatBadge(course: Course, formatPref: FormatPref): { text: string;
   if (course.format === 'حضوری / آنلاین' || course.format === 'آنلاین') {
     return { text: 'مطابق ترجیح شما: آنلاین سراسری', matched: true };
   }
-  if (course.format === 'آفلاین ویدئویی') {
+  if (course.format === 'دوره ضبط‌شده') {
     return { text: 'مطابق ترجیح شما: ویدئویی آنلاین (سراسری)', matched: true };
   }
   return { text: 'در حال حاضر فقط حضوری اصفهان', matched: false };

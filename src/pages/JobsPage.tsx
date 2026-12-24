@@ -1,6 +1,6 @@
 import { ArrowLeft, Award, Briefcase, CheckCircle2, FileText, MapPin, Search, Send, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { AuthGate } from '../components/AuthGate';
 import { MotionCard, Reveal } from '../components/MotionPrimitives';
 import { useAcademy } from '../context/AcademyContext';
@@ -15,6 +15,7 @@ interface EvidenceMatch {
 
 export function JobsPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const { jobs, resumeData, courses, addMyApplication, user } = useAcademy();
   const [evidenceMatch, setEvidenceMatch] = useState<EvidenceMatch | null>(null);
 
@@ -30,7 +31,7 @@ export function JobsPage() {
     };
   }, [id, user]);
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => searchParams.get('q') || '');
   const [cityFilter, setCityFilter] = useState('همه');
   const [typeFilter, setTypeFilter] = useState('همه');
 
@@ -85,8 +86,8 @@ export function JobsPage() {
       : undefined,
   });
 
-  const calcMatch = (reqSkills: string[]) => {
-    if (!reqSkills.length || !resumeData.skills.length) return 0;
+  const calcMatch = (reqSkills: string[]): number | null => {
+    if (!reqSkills.length || !resumeData.skills.length) return null;
     const userSet = new Set(resumeData.skills.map((s) => s.toLowerCase()));
     const matched = reqSkills.filter((s) =>
       Array.from(userSet).some((u) => s.toLowerCase().includes(u) || u.includes(s.toLowerCase()))
@@ -192,12 +193,12 @@ export function JobsPage() {
             <span className="px-3 py-1 rounded-lg bg-white/10">{selectedJob.city}</span>
             <span className="px-3 py-1 rounded-lg bg-white/10">سطح: {selectedJob.level}</span>
             <span className="px-3 py-1 rounded-lg bg-[var(--gold)]/20 text-[var(--gold)] font-bold">
-              تطبیق مهارت شما: {match}٪
+              {match !== null ? `تطبیق خوداظهاری رزومه: ${match}٪` : 'تطبیق خوداظهاری: نیازمند ثبت مهارت در رزومه'}
             </span>
             {evidenceMatch?.matchPct !== null && evidenceMatch?.matchPct !== undefined && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--success)]/20 text-[var(--success)] font-bold">
                 <Award className="w-3.5 h-3.5" />
-                <span>تطبیق بر اساس شواهد واقعی دوره ها: {evidenceMatch.matchPct}٪</span>
+                <span>تطبیق احرازشده (شواهد دوره): {evidenceMatch.matchPct}٪</span>
               </span>
             )}
           </div>
@@ -439,7 +440,7 @@ export function JobsPage() {
               <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1 font-bold text-[var(--primary)]">
                   <Sparkles className="w-3.5 h-3.5 text-[var(--gold)]" />
-                  تطبیق: {match}٪
+                  {match !== null ? `تطبیق خوداظهاری: ${match}٪` : 'تطبیق پس از ثبت مهارت رزومه'}
                 </span>
                 <Link
                   to={`/jobs/${job.id}`}

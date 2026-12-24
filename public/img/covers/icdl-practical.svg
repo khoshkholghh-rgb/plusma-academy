@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg-ic" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E1F2C"/>
+      <stop offset="100%" stop-color="#1A3346"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg-ic)"/>
+  <rect x="465" y="75" width="265" height="300" rx="18" fill="#1B364A" stroke="#F7931E" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="495" y="110" width="95" height="95" rx="14" fill="#0E1F2C" stroke="#38BDF8" stroke-opacity="0.6"/>
+  <text x="542" y="165" text-anchor="middle" fill="#38BDF8" font-family="sans-serif" font-size="22" font-weight="800">Word</text>
+  <rect x="605" y="110" width="95" height="95" rx="14" fill="#0E1F2C" stroke="#22C55E" stroke-opacity="0.6"/>
+  <text x="652" y="165" text-anchor="middle" fill="#22C55E" font-family="sans-serif" font-size="22" font-weight="800">Excel</text>
+  <rect x="495" y="220" width="95" height="95" rx="14" fill="#0E1F2C" stroke="#F7931E" stroke-opacity="0.6"/>
+  <text x="542" y="275" text-anchor="middle" fill="#F7931E" font-family="sans-serif" font-size="20" font-weight="800">Slides</text>
+  <rect x="605" y="220" width="95" height="95" rx="14" fill="#0E1F2C" stroke="#CBD5E1" stroke-opacity="0.5"/>
+  <text x="652" y="275" text-anchor="middle" fill="#CBD5E1" font-family="sans-serif" font-size="20" font-weight="800">Office</text>
+  <g text-anchor="end" font-family="sans-serif">
+    <rect x="275" y="88" width="140" height="30" rx="15" fill="#F7931E" fill-opacity="0.18"/>
+    <text x="400" y="108" fill="#F7931E" font-size="14" font-weight="700">عمومی و اداری</text>
+    <text x="415" y="175" fill="#FFFFFF" font-size="34" font-weight="800">ICDL کاربردی</text>
+    <text x="415" y="220" fill="#F7931E" font-size="30" font-weight="800">محیط کار حرفه‌ای</text>
+    <text x="415" y="270" fill="#CBD5E1" font-size="17">۳۰ ساعت آموزش عملی و کارگاهی</text>
+    <text x="415" y="305" fill="#94A3B8" font-size="15">مستندسازی، نامه‌نگاری و گزارش‌دهی</text>
+  </g>
+</svg>

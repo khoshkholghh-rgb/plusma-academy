@@ -194,16 +194,25 @@ function evaluateCourseReadiness(course) {
   if (!course?.desc?.trim()) reasons.push('توضیحات دوره کامل نیست');
   if (totalTopics === 0) reasons.push('سرفصل‌های دوره تعریف نشده است');
   const checkoutAllowed = reasons.length === 0;
-  const isPresale =
-    checkoutAllowed && (Boolean(course.isPresale) || (lessonVideos.length === 0 && course.deliveryType !== 'حضوری'));
+  const requiresRecordedVideos =
+    course?.deliveryType !== 'حضوری' && course?.deliveryType !== 'برخط' && course?.deliveryType !== 'ترکیبی';
+  const uploadedVideosCount = lessonVideos.length;
+  const partialUpload = requiresRecordedVideos && totalTopics > 0 && uploadedVideosCount > 0 && uploadedVideosCount < totalTopics;
+  const incompleteVideos = requiresRecordedVideos && (uploadedVideosCount === 0 || (totalTopics > 0 && uploadedVideosCount < totalTopics));
+  const isPresale = checkoutAllowed && (Boolean(course.isPresale) || incompleteVideos);
   const readinessStatus = !checkoutAllowed ? 'not_ready' : isPresale ? 'presale' : 'ready';
+  const videoCoveragePct = totalTopics > 0 ? Math.min(100, Math.round((uploadedVideosCount / totalTopics) * 100)) : 0;
   return {
     ready: checkoutAllowed,
     checkoutAllowed,
     isPresale,
+    partialUpload,
     readinessStatus,
     totalTopics,
-    uploadedVideosCount: lessonVideos.length,
+    uploadedVideosCount,
+    missingVideosCount: Math.max(0, totalTopics - uploadedVideosCount),
+    videoCoveragePct,
+    expectedReadyAt: course?.expectedReadyAt || null,
     reasons,
     policies: course?.policies || DEFAULT_COURSE_POLICIES,
   };
@@ -1346,6 +1355,10 @@ app.get('/api/stream/lesson-video', (req, res) => {
     return res.status(401).json({ error: 'توکن پخش نامعتبر یا منقضی شده است.' });
   }
   const course = db.courses.find((c) => c.id === payload.courseId);
+  const streamUser = (db.users || []).find((u) => u.id === payload.userId);
+  if (!course || !hasLmsAccess(streamUser, course)) {
+    return res.status(403).json({ error: 'دسترسی شما به این دوره لغو یا منقضی شده است.' });
+  }
   const lessonVideo = course?.lessonVideos?.[payload.lessonKey];
   if (!lessonVideo) return res.status(404).json({ error: 'ویدیو یافت نشد.' });
 
@@ -2346,9 +2359,27 @@ app.get('/api/me/applications', requireAuth, (req, res) => {
       jobTitle: a.jobTitle,
       stage: a.stage || 'دریافت رزومه',
       status: a.status,
+      consentRevoked: Boolean(a.consentRevoked),
       createdAt: a.createdAt,
     }));
   res.json({ applications: mine });
+});
+
+app.post('/api/me/applications/:id/revoke-consent', requireAuth, (req, res) => {
+  const appRecord = (db.jobApplications || []).find((a) => a.id === req.params.id && a.userId === req.user.id);
+  if (!appRecord) return res.status(404).json({ error: 'درخواست شغلی یافت نشد.' });
+  appRecord.consentRevoked = true;
+  appRecord.consentRevokedAt = new Date().toISOString();
+  appRecord.status = 'لغو رضایت توسط کارجو';
+  appendAuditLog({
+    action: 'application_consent_revoked',
+    actorId: req.user.id,
+    actorRole: req.user.role,
+    targetType: 'job_application',
+    targetId: appRecord.id,
+  });
+  saveDb();
+  res.json({ ok: true, applicationId: appRecord.id, status: appRecord.status });
 });
 
 app.post('/api/career/general-request', (req, res) => {
@@ -2378,10 +2409,12 @@ app.post('/api/employers/requests', (req, res) => {
   if (!organization?.trim() || !contactName?.trim() || !phone?.trim() || !jobTitle?.trim()) {
     return res.status(400).json({ error: 'نام سازمان، رابط، شماره تماس و عنوان شغلی الزامی است.' });
   }
+  const actor = extractAuthUser(req);
   const trackingCode = `EMP-${Date.now().toString().slice(-6)}`;
   const record = {
     id: `emp-${Date.now()}`,
     trackingCode,
+    ownerId: actor?.id || null,
     organization: organization.trim(),
     contactName: contactName.trim(),
     phone: phone.trim(),
@@ -2391,6 +2424,7 @@ app.post('/api/employers/requests', (req, res) => {
     skills: String(skills || '').trim(),
     visibility: visibility || 'انتشار عمومی',
     stage: 'بررسی کارشناس پلاسما',
+    assignedUnit: 'واحد تامین نیروی متخصص',
     createdAt: new Date().toISOString(),
   };
   db.talentRequests.unshift(record);
@@ -2501,8 +2535,16 @@ app.post('/api/lms/courses/:id/complete-lesson', requireAuth, (req, res) => {
   const user = req.user;
   const userKey = user.id;
 
-  // Enforce at least 80% video watch when this lesson has a real uploaded video
+  // Enforce at least 80% video watch when this lesson has a real uploaded video,
+  // and prevent completing an empty lesson in a recorded course when no video exists yet.
   const hasVideo = Boolean(course.lessonVideos && course.lessonVideos[keyStr]);
+  const isRecordedCourse =
+    course.deliveryType !== 'حضوری' && course.deliveryType !== 'برخط' && course.deliveryType !== 'ترکیبی';
+  if (!hasVideo && isRecordedCourse && req.user.role !== 'admin') {
+    return res.status(400).json({
+      error: 'محتوای ویدئویی این درس هنوز منتشر نشده است و امکان تکمیل آن وجود ندارد.',
+    });
+  }
   if (hasVideo) {
     const watchedPercent = db.lessonWatchProgress?.[userKey]?.[course.id]?.[keyStr]?.watchedPercent || 0;
     if (watchedPercent < 80) {
@@ -2557,6 +2599,7 @@ app.post('/api/lms/courses/:id/submit-quiz', requireAuth, (req, res) => {
   db.quizResults[userKey][course.id] = { score, passed, submittedAt: new Date().toISOString() };
 
   let issuedCert = null;
+  let certificateBlockedReason = null;
   if (passed) {
     const certType = score >= 90 ? 'achievement' : 'completion';
     const existingCert = (db.certificates || []).find(
@@ -2565,8 +2608,19 @@ app.post('/api/lms/courses/:id/submit-quiz', requireAuth, (req, res) => {
     const completedCount = (db.completedLessons?.[userKey]?.[course.id] || []).length;
     const totalLessons = Math.max(1, (course.syllabus || []).reduce((s, ch) => s + ch.topics.length, 0));
 
-    if (existingCert) {
+    if (completedCount < totalLessons) {
+      certificateBlockedReason = `برای صدور گواهی، ابتدا تمام درس‌های دوره را تکمیل کنید (${completedCount} از ${totalLessons} درس تکمیل شده است).`;
+      if (user?.id) {
+        if (!db.progress[user.id]) db.progress[user.id] = {};
+        const lessonPct = Math.min(80, Math.round((completedCount / totalLessons) * 80));
+        db.progress[user.id][course.id] = Math.min(95, lessonPct + 20);
+      }
+    } else if (existingCert) {
       issuedCert = existingCert;
+      if (user?.id) {
+        if (!db.progress[user.id]) db.progress[user.id] = {};
+        db.progress[user.id][course.id] = 100;
+      }
     } else {
       const code = generateUniqueCertificateCode();
       issuedCert = {
@@ -2598,15 +2652,15 @@ app.post('/api/lms/courses/:id/submit-quiz', requireAuth, (req, res) => {
         targetId: code,
         metadata: { courseId: course.id, type: certType, score },
       });
-    }
-    if (user?.id) {
-      if (!db.progress[user.id]) db.progress[user.id] = {};
-      db.progress[user.id][course.id] = 100;
+      if (user?.id) {
+        if (!db.progress[user.id]) db.progress[user.id] = {};
+        db.progress[user.id][course.id] = 100;
+      }
     }
   }
   saveDb();
 
-  res.json({ score, passed, certificate: issuedCert });
+  res.json({ score, passed, certificate: issuedCert, certificateBlockedReason });
 });
 
 // ==================== V2 ATS KANBAN & TALENT POOL ====================
@@ -2614,31 +2668,50 @@ app.post('/api/lms/courses/:id/submit-quiz', requireAuth, (req, res) => {
 // on apply), so real evidence can be shown here instead of nothing. A
 // legacy application from before this phase has no userId -- it is shown
 // as-is, with no evidence (never fabricated) rather than hidden.
-app.get('/api/employers/ats', requireRole('employer', 'admin'), (_req, res) => {
-  const applications = (db.jobApplications || []).map((a) => {
-    if (!a.userId) return { ...a, verifiedIdentity: false, derivedSkillCount: 0, evidenceMatch: null };
-    const derivedSkills = getDerivedSkills(a.userId);
-    return {
-      ...a,
-      verifiedIdentity: true,
-      derivedSkillCount: derivedSkills.length,
-      evidenceMatch: getJobEvidenceMatch(a.userId, a.jobId),
-    };
-  });
+app.get('/api/employers/ats', requireRole('employer', 'admin'), (req, res) => {
+  const isAdmin = req.user.role === 'admin';
+  const applications = (db.jobApplications || [])
+    .filter((a) => !a.consentRevoked)
+    .filter((a) => {
+      if (isAdmin) return true;
+      const job = (db.jobs || []).find((j) => j.id === a.jobId);
+      return !job?.ownerId || job.ownerId === req.user.id;
+    })
+    .map((a) => {
+      if (!a.userId) return { ...a, verifiedIdentity: false, derivedSkillCount: 0, evidenceMatch: null };
+      const derivedSkills = getDerivedSkills(a.userId);
+      return {
+        ...a,
+        verifiedIdentity: true,
+        derivedSkillCount: derivedSkills.length,
+        evidenceMatch: getJobEvidenceMatch(a.userId, a.jobId),
+      };
+    });
+  const talentRequests = (db.talentRequests || []).filter((r) => isAdmin || !r.ownerId || r.ownerId === req.user.id);
   res.json({
     applications,
-    talentRequests: db.talentRequests || [],
+    talentRequests,
   });
 });
 
 app.patch('/api/employers/applications/:id/stage', requireRole('employer', 'admin'), (req, res) => {
   const idx = (db.jobApplications || []).findIndex((a) => a.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'درخواست یافت نشد.' });
+  const appRecord = db.jobApplications[idx];
+  if (appRecord.consentRevoked) {
+    return res.status(409).json({ error: 'کارجو رضایت ارسال این درخواست را لغو کرده است.' });
+  }
+  if (req.user.role !== 'admin') {
+    const job = (db.jobs || []).find((j) => j.id === appRecord.jobId);
+    if (job?.ownerId && job.ownerId !== req.user.id) {
+      return res.status(403).json({ error: 'دسترسی به این پرونده شغلی مجاز نیست.' });
+    }
+  }
   const { stage, recruiterNote } = req.body || {};
-  if (stage) db.jobApplications[idx].stage = stage;
-  if (recruiterNote !== undefined) db.jobApplications[idx].recruiterNote = String(recruiterNote);
+  if (stage) appRecord.stage = stage;
+  if (recruiterNote !== undefined) appRecord.recruiterNote = String(recruiterNote);
   saveDb();
-  res.json({ application: db.jobApplications[idx] });
+  res.json({ application: appRecord });
 });
 
 // Real, evidence-based talent pool: a candidate appears only if they
@@ -3682,14 +3755,18 @@ app.post('/api/corporate/inquiries', (req, res) => {
   if (!company?.trim() || !contactName?.trim() || !phone?.trim()) {
     return res.status(400).json({ error: 'نام شرکت، رابط و شماره تماس الزامی است.' });
   }
+  const trackingCode = `CORP-${Date.now().toString().slice(-6)}`;
   const inquiry = {
     id: `corp-${Date.now()}`,
+    trackingCode,
     company: company.trim(),
     contactName: contactName.trim(),
     phone: phone.trim(),
     teamSize,
     topic,
     notes: notes || '',
+    status: 'دریافت شده',
+    assignedUnit: 'واحد آموزش سازمانی',
     createdAt: new Date().toISOString(),
   };
   db.corporateInquiries.unshift(inquiry);
@@ -4083,6 +4160,227 @@ app.put('/api/settings', requireRole('admin'), (req, res) => {
   res.json({ siteSettings: db.siteSettings });
 });
 
+// ==================== COURSE VERSIONING & UPDATE POLICY (A09) ====================
+app.get('/api/courses/:id/versions', (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  const user = extractAuthUser(req);
+  const isPrivileged = user?.role === 'admin' || (course.ownerId && user?.id === course.ownerId);
+  const versions = Array.isArray(course.versions) && course.versions.length > 0
+    ? course.versions
+    : [
+        {
+          versionId: `${course.id}-v1.0.0`,
+          version: course.version || '1.0.0',
+          status: course.status === 'published' ? 'published' : 'draft',
+          changelog: 'نسخه پایه دوره',
+          updatePolicy: course.updatePolicy || 'free_updates',
+          publishedAt: course.publishedAt || null,
+        },
+      ];
+  const visibleVersions = isPrivileged
+    ? versions
+    : versions.filter((v) => v.status === 'published' || v.status === 'retired');
+  res.json({
+    courseId: course.id,
+    currentVersion: course.version || '1.0.0',
+    updatePolicy: course.updatePolicy || 'free_updates',
+    versions: visibleVersions,
+  });
+});
+
+app.post('/api/courses/:id/versions', requireRole('instructor', 'admin'), (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  if (!courseOwnedBy(course, req.user)) {
+    return res.status(403).json({ error: 'شما مجوز ایجاد نسخه جدید برای این دوره را ندارید.' });
+  }
+  const { version, changelog, updatePolicy, submitForReview, snapshot } = req.body || {};
+  const cleanVersion = String(version || '').trim();
+  if (!cleanVersion) return res.status(400).json({ error: 'شماره نسخه (مثلا 1.1.0) الزامی است.' });
+  if (!Array.isArray(course.versions)) {
+    course.versions = [
+      {
+        versionId: `${course.id}-v${course.version || '1.0.0'}`,
+        version: course.version || '1.0.0',
+        status: course.status === 'published' ? 'published' : 'draft',
+        changelog: 'نسخه اولیه دوره',
+        updatePolicy: course.updatePolicy || 'free_updates',
+        publishedAt: course.publishedAt || new Date().toISOString(),
+        snapshot: {
+          title: course.title,
+          desc: course.desc,
+          syllabus: course.syllabus,
+          priceNum: course.priceNum,
+          deliveryType: course.deliveryType,
+          format: course.format,
+        },
+      },
+    ];
+  }
+  if (course.versions.some((v) => v.version === cleanVersion)) {
+    return res.status(409).json({ error: 'این شماره نسخه قبلا ثبت شده است.' });
+  }
+  const newVer = {
+    versionId: `${course.id}-v${cleanVersion}-${Date.now()}`,
+    version: cleanVersion,
+    status: submitForReview ? 'review' : 'draft',
+    changelog: String(changelog || 'به‌روزرسانی محتوای دوره').trim(),
+    updatePolicy: updatePolicy || course.updatePolicy || 'free_updates',
+    createdBy: req.user.id,
+    createdAt: new Date().toISOString(),
+    snapshot: {
+      title: snapshot?.title?.trim() || course.title,
+      desc: snapshot?.desc?.trim() || course.desc,
+      syllabus: Array.isArray(snapshot?.syllabus) ? snapshot.syllabus : course.syllabus,
+      priceNum: snapshot?.priceNum !== undefined ? Number(snapshot.priceNum) : course.priceNum,
+      deliveryType: snapshot?.deliveryType || course.deliveryType,
+      format: snapshot?.format || course.format,
+    },
+  };
+  course.versions.unshift(newVer);
+  appendAuditLog({
+    action: 'course_version_created',
+    actorId: req.user.id,
+    actorRole: req.user.role,
+    targetType: 'course_version',
+    targetId: newVer.versionId,
+    metadata: { courseId: course.id, version: cleanVersion, status: newVer.status },
+  });
+  saveDb();
+  res.status(201).json({ version: newVer });
+});
+
+app.patch('/api/admin/courses/:id/versions/:versionId/review', requireRole('admin'), (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  const ver = (course.versions || []).find((v) => v.versionId === req.params.versionId);
+  if (!ver) return res.status(404).json({ error: 'نسخه مورد نظر یافت نشد.' });
+  const { decision, reason } = req.body || {};
+  if (decision === 'approve') {
+    (course.versions || []).forEach((v) => {
+      if (v.status === 'published') v.status = 'retired';
+    });
+    ver.status = 'published';
+    ver.publishedAt = new Date().toISOString();
+    ver.approvedBy = req.user.id;
+    course.version = ver.version;
+    course.updatePolicy = ver.updatePolicy || course.updatePolicy || 'free_updates';
+    if (ver.snapshot) {
+      course.title = ver.snapshot.title || course.title;
+      course.desc = ver.snapshot.desc || course.desc;
+      course.syllabus = ver.snapshot.syllabus || course.syllabus;
+      if (ver.snapshot.priceNum !== undefined) course.priceNum = ver.snapshot.priceNum;
+      course.deliveryType = ver.snapshot.deliveryType || course.deliveryType;
+      course.format = ver.snapshot.format || course.format;
+    }
+    appendAuditLog({
+      action: 'course_version_published',
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      targetType: 'course_version',
+      targetId: ver.versionId,
+      metadata: { courseId: course.id, version: ver.version },
+    });
+    saveDb();
+    return res.json({ course, version: ver });
+  }
+  ver.status = 'draft';
+  ver.rejectionReason = String(reason || 'نیازمند اصلاح در بازبینی علمی').trim();
+  appendAuditLog({
+    action: 'course_version_rejected',
+    actorId: req.user.id,
+    actorRole: req.user.role,
+    targetType: 'course_version',
+    targetId: ver.versionId,
+    metadata: { courseId: course.id, reason: ver.rejectionReason },
+  });
+  saveDb();
+  res.json({ course, version: ver });
+});
+
+app.post('/api/admin/courses/:id/versions/:versionId/rollback', requireRole('admin'), (req, res) => {
+  const course = db.courses.find((c) => c.id === req.params.id);
+  if (!course) return res.status(404).json({ error: 'دوره یافت نشد.' });
+  const target = (course.versions || []).find((v) => v.versionId === req.params.versionId);
+  if (!target) return res.status(404).json({ error: 'نسخه هدف یافت نشد.' });
+  (course.versions || []).forEach((v) => {
+    if (v.status === 'published') v.status = 'retired';
+  });
+  target.status = 'published';
+  course.version = target.version;
+  course.updatePolicy = target.updatePolicy || course.updatePolicy || 'free_updates';
+  if (target.snapshot) {
+    course.title = target.snapshot.title || course.title;
+    course.desc = target.snapshot.desc || course.desc;
+    course.syllabus = target.snapshot.syllabus || course.syllabus;
+    if (target.snapshot.priceNum !== undefined) course.priceNum = target.snapshot.priceNum;
+    course.deliveryType = target.snapshot.deliveryType || course.deliveryType;
+    course.format = target.snapshot.format || course.format;
+  }
+  appendAuditLog({
+    action: 'course_version_rollback',
+    actorId: req.user.id,
+    actorRole: req.user.role,
+    targetType: 'course_version',
+    targetId: target.versionId,
+    metadata: { courseId: course.id, version: target.version },
+  });
+  saveDb();
+  res.json({ course, activeVersion: target });
+});
+
+// ==================== DYNAMIC SITEMAP (A11) ====================
+function buildDynamicSitemapXml() {
+  const base = 'https://academy.plusmaco.ir';
+  const staticPaths = [
+    { path: '/', priority: '1.0' },
+    { path: '/courses', priority: '0.9' },
+    { path: '/packages', priority: '0.85' },
+    { path: '/jobs', priority: '0.9' },
+    { path: '/mentors', priority: '0.85' },
+    { path: '/employers', priority: '0.85' },
+    { path: '/paths', priority: '0.85' },
+    { path: '/media', priority: '0.8' },
+    { path: '/articles', priority: '0.8' },
+    { path: '/resources', priority: '0.8' },
+    { path: '/calendar', priority: '0.75' },
+    { path: '/instructors', priority: '0.75' },
+    { path: '/corporate', priority: '0.8' },
+    { path: '/free-lessons', priority: '0.75' },
+    { path: '/verify', priority: '0.7' },
+    { path: '/career/explore', priority: '0.75' },
+    { path: '/terms', priority: '0.6' },
+    { path: '/about', priority: '0.5' },
+    { path: '/privacy', priority: '0.3' },
+    { path: '/support', priority: '0.5' },
+  ];
+  const urls = staticPaths.map((u) => `  <url><loc>${base}${u.path}</loc><priority>${u.priority}</priority></url>`);
+  (db.courses || [])
+    .filter((c) => c.status === 'published')
+    .forEach((c) => urls.push(`  <url><loc>${base}/courses/${encodeURIComponent(c.id)}</loc><priority>0.85</priority></url>`));
+  (db.packages || [])
+    .filter((p) => p.status === 'published')
+    .forEach((p) => urls.push(`  <url><loc>${base}/packages/${encodeURIComponent(p.id)}</loc><priority>0.8</priority></url>`));
+  (db.jobs || [])
+    .filter((j) => j.status === 'active')
+    .forEach((j) => urls.push(`  <url><loc>${base}/jobs/${encodeURIComponent(j.id)}</loc><priority>0.75</priority></url>`));
+  (db.articles || [])
+    .filter((a) => !a.status || a.status === 'published')
+    .forEach((a) => urls.push(`  <url><loc>${base}/articles/${encodeURIComponent(a.id)}</loc><priority>0.75</priority></url>`));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
+app.get('/api/sitemap.xml', (_req, res) => {
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.send(buildDynamicSitemapXml());
+});
+
+app.get('/sitemap.xml', (_req, res) => {
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.send(buildDynamicSitemapXml());
+});
+
 // 404 for any unmatched /api route -- keep the JSON shape consistent instead
 // of falling through to Express's default HTML 404 page.
 app.use('/api', (_req, res) => {
@@ -4119,6 +4417,10 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'خطای غیرمنتظره سرور رخ داد.' });
 });
 
-app.listen(PORT, HOST, () => {
-  console.log(`plusma-academy-api listening on http://${HOST}:${PORT}`);
-});
+export { app, evaluateCourseReadiness, hasLmsAccess, buildDynamicSitemapXml };
+
+if (process.env.ACADEMY_NO_LISTEN !== '1') {
+  app.listen(PORT, HOST, () => {
+    console.log(`plusma-academy-api listening on http://${HOST}:${PORT}`);
+  });
+}
