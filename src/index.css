@@ -1,9 +1,10 @@
 @import "tailwindcss";
+@import "./typography.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @font-face {
-  font-family: 'Vazirmatn';
-  src: url('/fonts/Vazirmatn-Variable.woff2') format('woff2');
+  font-family: 'Estedad';
+  src: url('/design-system/fonts/Estedad-VF.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -52,7 +53,7 @@ html {
 }
 
 body {
-  font-family: 'Vazirmatn', 'Tahoma', system-ui, -apple-system, sans-serif;
+  font-family: 'Estedad', 'Tahoma', system-ui, -apple-system, sans-serif;
   background-color: var(--bg);
   color: var(--fg);
   margin: 0;
