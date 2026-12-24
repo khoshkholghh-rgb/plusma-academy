@@ -63,7 +63,7 @@ export function HomePage() {
               <span className="text-slate-200">از یادگیری تا کار</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-extrabold leading-[1.22]">
+            <h1 className="text-[length:var(--pm-text-hero)] font-extrabold leading-[var(--pm-lh-hero)]">
               مهارت بسازید،{' '}
               <span className="text-[var(--gold)]">مسیر حرفه ای</span> خود را شکل دهید.
             </h1>
