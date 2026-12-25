@@ -324,9 +324,9 @@ export function LocalAcademyNav({
             exit={{ opacity: 0, x: 48, rotateY: -35, scale: 0.85 }}
             transition={{ type: 'spring', stiffness: 260, damping: 22 }}
             style={{ perspective: 900 }}
-            className="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-50"
+            className="hidden 2xl:block fixed right-4 top-1/2 -translate-y-1/2 z-40"
           >
-            <div className="rounded-2xl bg-[var(--navy)]/95 backdrop-blur-md text-white border border-white/15 shadow-2xl p-2 flex flex-col gap-1.5">
+            <div className="max-h-[calc(100vh-7rem)] overflow-y-auto rounded-2xl bg-[var(--navy)]/95 backdrop-blur-md text-white border border-white/15 shadow-2xl p-2 flex flex-col gap-1.5">
               {/* Toggle Expand/Collapse */}
               <button
                 type="button"

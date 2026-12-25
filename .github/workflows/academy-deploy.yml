@@ -102,53 +102,59 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/academy_deploy && chmod 600 ~/.ssh/academy_deploy
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
 
-      - name: بررسی آمادگی سرور، تهیه پشتیبان معتبر و تایید سلامت آرشیو
+      - name: Preflight، کشف مسیرهای سرویس و تهیه پشتیبان اختصاصی همین Run
+        id: backup
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          $E "plusma-academy@$HOST" '
+          RUN_CODE_BAK="/opt/plusma-academy/backups/code-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
+          RUN_DATA_BAK="/opt/plusma-academy/backups/data-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
+          OUT=$($E "plusma-academy@$HOST" "
             set -euo pipefail
             mkdir -p /opt/plusma-academy/backups
-            PREV_SHA=$(cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo "unknown")
-            echo "PREV_SHA=$PREV_SHA"
+            PREV_SHA=\$(cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo 'unknown')
             curl -sf http://127.0.0.1:4100/api/health >/dev/null
-            TS=$(date +%Y%m%d-%H%M%S)
-            CODE_BAK="/opt/plusma-academy/backups/code-$TS.tar.gz"
-            DATA_BAK="/opt/plusma-academy/backups/data-$TS.tar.gz"
-            INCLUDE_PATHS=""
+            SVC_ENV=\$(systemctl show plusma-academy-api --property=Environment,EnvironmentFiles,WorkingDirectory --no-pager 2>/dev/null || true)
+            DATA_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_DATA_DIR=//p' | head -n1)
+            UPLOADS_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_UPLOADS_DIR=//p' | head -n1)
+            ENV_FILES=\$(printf '%s\n' \"\$SVC_ENV\" | sed -n 's/^EnvironmentFiles=//p' | sed 's/ ([^)]*)//g')
+            INCLUDE_PATHS=''
             for p in dist server; do
-              [ -e "/opt/plusma-academy/$p" ] && INCLUDE_PATHS="$INCLUDE_PATHS $p"
+              [ -e \"/opt/plusma-academy/\$p\" ] && INCLUDE_PATHS=\"\$INCLUDE_PATHS \$p\"
             done
-            if [ -z "$INCLUDE_PATHS" ]; then
-              echo "No existing dist/server directory found to back up" >&2
-              exit 1
-            fi
-            tar -czf "$CODE_BAK" --exclude="server/node_modules" --exclude="server/data" --exclude="server/uploads" -C /opt/plusma-academy $INCLUDE_PATHS
-            test -s "$CODE_BAK"
-            tar -tzf "$CODE_BAK" >/dev/null
-            ln -sfn "$CODE_BAK" /opt/plusma-academy/backups/latest-code.tar.gz
-            DATA_PATHS=""
-            for dp in data uploads server/data server/uploads; do
-              [ -e "/opt/plusma-academy/$dp" ] && DATA_PATHS="$DATA_PATHS $dp"
+            [ -n \"\$INCLUDE_PATHS\" ]
+            tar -czf \"$RUN_CODE_BAK\" --exclude='server/node_modules' --exclude='server/data' --exclude='server/uploads' -C /opt/plusma-academy \$INCLUDE_PATHS
+            test -s \"$RUN_CODE_BAK\"
+            tar -tzf \"$RUN_CODE_BAK\" >/dev/null
+            DATA_ARGS=''
+            for dp in /opt/plusma-academy/data /opt/plusma-academy/uploads /opt/plusma-academy/server/data /opt/plusma-academy/server/uploads \"\$DATA_DIR\" \"\$UPLOADS_DIR\" \$ENV_FILES; do
+              [ -n \"\$dp\" ] && [ -e \"\$dp\" ] && DATA_ARGS=\"\$DATA_ARGS \$dp\"
             done
-            if [ -n "$DATA_PATHS" ]; then
-              tar -czf "$DATA_BAK" -C /opt/plusma-academy $DATA_PATHS
-              test -s "$DATA_BAK"
-              tar -tzf "$DATA_BAK" >/dev/null
-              ln -sfn "$DATA_BAK" /opt/plusma-academy/backups/latest-data.tar.gz
+            if [ -n \"\$DATA_ARGS\" ]; then
+              tar -czf \"$RUN_DATA_BAK\" \$DATA_ARGS
+              test -s \"$RUN_DATA_BAK\"
+              tar -tzf \"$RUN_DATA_BAK\" >/dev/null
             fi
-            echo "Backup verified: $CODE_BAK"
-          '
+            echo \"PREV_SHA=\$PREV_SHA\"
+          ")
+          PREV_SHA=$(printf '%s\n' "$OUT" | sed -n 's/^PREV_SHA=//p' | tail -n1)
+          echo "prev_sha=${PREV_SHA:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "backup_file=$RUN_CODE_BAK" >> "$GITHUB_OUTPUT"
+          echo "backup_ready=1" >> "$GITHUB_OUTPUT"
+          echo "Verified run-specific backup: $RUN_CODE_BAK (prev_sha=${PREV_SHA:-unknown})"
 
-      - name: انتشار کد و اجرای بررسی‌های سلامت و Smoke Test
+      - name: انتشار کد، بررسی سلامت و Smoke Test
+        id: deploy
+        if: steps.backup.outputs.backup_ready == '1'
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
           TARGET_SHA: ${{ needs.ci.outputs.tested_sha }}
         run: |
+          echo "changes_started=1" >> "$GITHUB_OUTPUT"
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
           rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:/opt/plusma-academy/dist/"
-          rsync -rlptc --chmod=D755,F644 --exclude 'node_modules' --exclude 'data' --exclude 'uploads' -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
+          rsync -rlptc --chmod=D755,F644 --exclude 'node_modules' --exclude 'data' --exclude 'uploads' --exclude '.env*' -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
           $E "plusma-academy@$HOST" "
             set -euo pipefail
             cd /opt/plusma-academy/server
@@ -170,32 +176,35 @@ jobs:
             echo \"Deployed SHA: $TARGET_SHA\"
           "
 
-      - name: بازگشت خودکار کد (Rollback) در صورت شکست بدون حذف داده‌های کاربران
-        if: failure()
+      - name: بازگشت خودکار به پشتیبان اختصاصی همین Run در صورت شکست
+        if: failure() && steps.backup.outputs.backup_ready == '1' && steps.deploy.outputs.changes_started == '1'
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+          RUN_CODE_BAK: ${{ steps.backup.outputs.backup_file }}
+          PREV_SHA: ${{ steps.backup.outputs.prev_sha }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          $E "plusma-academy@$HOST" '
+          $E "plusma-academy@$HOST" "
             set -euo pipefail
-            CODE_BAK="/opt/plusma-academy/backups/latest-code.tar.gz"
-            if [ ! -f "$CODE_BAK" ]; then
-              echo "Rollback archive missing!" >&2
-              exit 1
-            fi
+            test -s \"$RUN_CODE_BAK\"
+            tar -tzf \"$RUN_CODE_BAK\" >/dev/null
             rm -rf /opt/plusma-academy/dist
-            find /opt/plusma-academy/server -maxdepth 1 ! -name "server" ! -name "data" ! -name "uploads" ! -name "node_modules" -exec rm -rf {} +
-            tar -xzf "$CODE_BAK" -C /opt/plusma-academy
+            find /opt/plusma-academy/server -maxdepth 1 ! -name 'server' ! -name 'data' ! -name 'uploads' ! -name 'node_modules' ! -name '.env*' -exec rm -rf {} +
+            tar -xzf \"$RUN_CODE_BAK\" -C /opt/plusma-academy
             cd /opt/plusma-academy/server
             npm ci --omit=dev --no-audit --no-fund
             sudo -n systemctl restart plusma-academy-api
-            for i in $(seq 1 10); do
+            OK=0
+            for i in \$(seq 1 10); do
               sleep 2
               if curl -sf http://127.0.0.1:4100/api/health >/dev/null; then
-                echo "Rollback succeeded and health check OK"
-                exit 0
+                OK=1
+                break
               fi
             done
-            echo "Rollback health check failed!" >&2
-            exit 1
-          '
+            [ \"\$OK\" -eq 1 ]
+            echo \"$PREV_SHA\" > /opt/plusma-academy/.deployed_sha
+            RESTORED_SHA=\$(cat /opt/plusma-academy/.deployed_sha)
+            [ \"\$RESTORED_SHA\" = \"$PREV_SHA\" ]
+            echo \"Rollback succeeded: health=OK restored_sha=\$RESTORED_SHA\"
+          "
