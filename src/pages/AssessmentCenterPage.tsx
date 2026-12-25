@@ -260,7 +260,7 @@ function AssessmentCenterContent() {
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6">
       <div>
-        <h1 className="text-2xl font-black mb-2">مرکز ارزیابی مهارت</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)] mb-2">مرکز ارزیابی مهارت</h1>
         <p className="text-sm text-[var(--muted)]">
           آزمون‌های مهارتی مستقل از دوره؛ قبولی در هر آزمون به‌عنوان شواهد واقعی در نمودار مهارت شما ثبت می‌شود.
         </p>

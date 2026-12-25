@@ -53,7 +53,7 @@ function MentorListView() {
           <Sparkles className="w-4 h-4" />
           <span>بازار منتورها</span>
         </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">جلسه مشاوره فردی با مدرسان تایید شده پلاسما آکادمی</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">جلسه مشاوره فردی با مدرسان تایید شده پلاسما آکادمی</h1>
         <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
           برای مسیر شغلی یا پروژه خود، یک جلسه خصوصی با یکی از مدرسان تایید شده آکادمی رزرو کنید.
         </p>

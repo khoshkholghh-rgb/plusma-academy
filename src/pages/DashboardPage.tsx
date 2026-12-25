@@ -377,7 +377,7 @@ export function DashboardPage() {
             <Sparkles className="w-4 h-4" />
             <span>پنل یکپارچه یادگیری و اشتغال</span>
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">پورتال کارآموز و کارجو پلاسما آکادمی</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">پورتال کارآموز و کارجو پلاسما آکادمی</h1>
           <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
             تمام دوره‌ها، پیشرفت یادگیری، گواهینامه‌های معتبر و فرصت‌های شغلی مرتبط با مهارت‌های خود را در یک داشبورد هوشمند دنبال کنید.
           </p>
@@ -436,7 +436,7 @@ export function DashboardPage() {
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
           <span className="text-xs font-bold text-[var(--gold)]">داشبورد یکپارچه یادگیری و مسیر شغلی</span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">
             {user ? `خوش آمدید، ${user.name}` : 'پنل کارآموز و کارجو'}
           </h1>
           <p className="text-sm text-slate-300">پیگیری پیشرفت واقعی دوره ها، رزومه حرفه ای، تحلیل شکاف مهارتی و درخواست های شغلی.</p>

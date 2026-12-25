@@ -191,7 +191,7 @@ export function HomePage() {
         <section className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
-              <span className="text-xs font-bold text-[var(--primary)]">دوره های برخط، دوره ضبط‌شده (پنل آنلاین) و حضوری</span>
+              <span className="text-xs font-bold text-[var(--primary)]">دوره های برخط، دوره ضبط‌شده با پخش برخط و حضوری</span>
               <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">دوره های منتخب آکادمی</h2>
             </div>
             <Link
@@ -384,7 +384,7 @@ export function HomePage() {
               <GraduationCap className="w-8 h-8 text-[var(--primary)]" />
               <h3 className="font-extrabold text-lg">پنل اساتید و فروش دوره</h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                اساتید و متخصصان می توانند دوره های برخط یا دوره ضبط‌شده (پنل آنلاین) خود را بارگذاری و عرضه کنند.
+                اساتید و متخصصان می توانند دوره های برخط یا دوره ضبط‌شده با پخش برخط خود را بارگذاری و عرضه کنند.
               </p>
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)]">
                 ورود به پورتال اساتید <ArrowLeft className="w-3.5 h-3.5" />

@@ -95,7 +95,7 @@ function SkillGapContent() {
           <Target className="w-4 h-4" />
           <span>Skill Gap Analysis</span>
         </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">تحلیل شکاف شایستگی</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">تحلیل شکاف شایستگی</h1>
         <div className="pt-2">
           <select
             value={selectedRole}

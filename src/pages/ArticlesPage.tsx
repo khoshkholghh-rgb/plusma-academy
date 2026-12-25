@@ -50,7 +50,7 @@ export function ArticlesPage() {
           <span className="px-3 py-1 rounded-lg bg-[var(--primary)]/15 text-[var(--primary)] text-xs font-bold">
             {article.category}
           </span>
-          <h1 className="text-2xl sm:text-4xl font-extrabold leading-snug">{article.title}</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">{article.title}</h1>
           <div className="flex flex-wrap gap-4 text-xs text-[var(--muted)]">
             <span className="inline-flex items-center gap-1"><User className="w-3.5 h-3.5" /> {article.author}</span>
             <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {article.date}</span>
@@ -62,7 +62,7 @@ export function ArticlesPage() {
           <img src={article.coverImg} alt={article.title} className="w-full h-full object-cover" />
         </div>
 
-        <div className="p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4 leading-8 text-sm sm:text-base">
+        <div className="p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4 text-[length:var(--pm-text-article)] leading-[var(--pm-lh-article)]">
           <p className="font-bold text-[var(--fg)]">{article.excerpt}</p>
           {article.content.map((para, idx) => (
             <p key={idx} className="text-[var(--muted)]">{para}</p>
@@ -80,7 +80,7 @@ export function ArticlesPage() {
       <Reveal>
         <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3">
           <span className="text-xs font-bold text-[var(--primary)]">دانشنامه و مقالات پلاسما آکادمی</span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">مقالات تخصصی مهندسی، مالی و ابزارهای داده</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">مقالات تخصصی مهندسی، مالی و ابزارهای داده</h1>
           <p className="text-sm text-slate-300 max-w-2xl">
             مطالب آموزشی کاربردی که توسط تیم مدرسان و تحریریه آکادمی منتشر می شوند (قابل مدیریت مستقیم از پنل مدیریت).
           </p>

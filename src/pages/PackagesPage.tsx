@@ -58,7 +58,7 @@ function PackageListView() {
           <Sparkles className="w-4 h-4" />
           <span>بسته‌های آموزشی</span>
         </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">چند دوره را با هم و با قیمتی ترکیبی تهیه کنید</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">چند دوره را با هم و با قیمتی ترکیبی تهیه کنید</h1>
         <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
           بسته‌ها مجموعه‌ای از دوره‌های واقعی و منتشرشده پلاسما آکادمی هستند که با قیمتی ترکیبی و پس از تایید مدیر عرضه می‌شوند.
         </p>

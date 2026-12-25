@@ -213,7 +213,7 @@ export function ProfessionalProfilePage() {
             <Users className="w-4 h-4" />
             <span>پروفایل حرفه ای پلاسما آکادمی</span>
           </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">{profile.name}</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">{profile.name}</h1>
           {profile.headline && <p className="text-sm text-slate-300">{profile.headline}</p>}
           {profile.location && (
             <p className="text-xs text-slate-400 inline-flex items-center gap-1.5">

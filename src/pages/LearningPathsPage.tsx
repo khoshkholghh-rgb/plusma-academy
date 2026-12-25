@@ -303,7 +303,7 @@ export function LearningPathsPage() {
       {/* Header */}
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3">
         <span className="text-xs font-bold text-[var(--primary)]">مسیرساز یادگیری پلاسما آکادمی</span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">از ارزیابی نیاز تا ورود به کار واقعی</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">از ارزیابی نیاز تا ورود به کار واقعی</h1>
         <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
           در ۳ قدم کوتاه هدف شغلی، سطح فعلی و شیوه شرکت در کلاس را مشخص کنید تا ترتیب دقیق دوره‌ها، پیش‌نیازها و مسیر ورود به بازار کار شما ساخته شود.
         </p>

@@ -54,7 +54,7 @@ export function CoursesPage() {
       <div className="p-8 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
           <span className="text-xs font-bold text-[var(--primary)]">کاتالوگ کامل دوره ها</span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">دوره های تخصصی پلاسما آکادمی</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">دوره های تخصصی پلاسما آکادمی</h1>
           <p className="text-sm text-slate-300 max-w-2xl">
             جست وجو، فیلتر بر اساس دپارتمان و قالب برگزاری، مقایسه همزمان تا ۳ دوره و افزودن به سبد ثبت نام.
           </p>
@@ -93,7 +93,7 @@ export function CoursesPage() {
               className="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold"
             >
               <option value="all">همه نوع ها (برخط، ضبط‌شده، حضوری)</option>
-              <option value="دوره ضبط‌شده">دوره‌های ضبط‌شده (تماشا در پنل آنلاین)</option>
+              <option value="دوره ضبط‌شده">دوره ضبط‌شده با پخش برخط</option>
               <option value="برخط">دوره های برخط (آنلاین)</option>
               <option value="حضوری">دوره های حضوری (اصفهان)</option>
             </select>

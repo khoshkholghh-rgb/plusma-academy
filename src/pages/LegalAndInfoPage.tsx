@@ -14,7 +14,7 @@ export function AboutPage() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
       <div className="p-8 rounded-3xl bg-[var(--navy)] text-white space-y-3">
         <span className="text-xs font-bold text-[var(--primary)]">درباره پلاسما آکادمی</span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">پلتفرم یکپارچه آموزش، شایستگی و اتصال به کار</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">پلتفرم یکپارچه آموزش، شایستگی و اتصال به کار</h1>
         <p className="text-sm text-slate-300 leading-relaxed">
           پلاسما آکادمی (Plusma Academy) بازوی آموزش و توسعه سرمایه انسانی اکوسیستم پلاسما است که چرخه نیازسنجی، آموزش عملی، ارزیابی مهارت، رزومه سازی و اتصال به فرصت های شغلی را یکپارچه می کند.
         </p>
@@ -49,7 +49,7 @@ export function PrivacyPage() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
       <div className="p-8 rounded-3xl bg-[var(--navy)] text-white space-y-3">
         <Shield className="w-8 h-8 text-[var(--primary)]" />
-        <h1 className="text-2xl sm:text-3xl font-extrabold">حریم خصوصی، نگهداری رزومه و حقوق مالکیت فکری</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">حریم خصوصی، نگهداری رزومه و حقوق مالکیت فکری</h1>
       </div>
 
       <div className="p-6 sm:p-8 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-5 text-xs sm:text-sm leading-7 text-[var(--muted)]">
@@ -88,7 +88,7 @@ export function SupportPage() {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
       <div className="p-8 rounded-3xl bg-[var(--navy)] text-white space-y-3">
         <LifeBuoy className="w-8 h-8 text-[var(--primary)]" />
-        <h1 className="text-2xl sm:text-3xl font-extrabold">پشتیبانی و تماس با پلاسما آکادمی</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">پشتیبانی و تماس با پلاسما آکادمی</h1>
         <p className="text-sm text-slate-300">پاسخگویی به سوالات ثبت نام، دوره های سازمانی، امور مدرسان و خدمات کارفرمایان.</p>
       </div>
 
@@ -137,7 +137,7 @@ export function TermsOfSalePage() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
       <div className="p-8 rounded-3xl bg-[var(--navy)] text-white space-y-3">
         <Shield className="w-8 h-8 text-[var(--primary)]" />
-        <h1 className="text-2xl sm:text-3xl font-extrabold">شرایط خرید، دسترسی و بازگشت وجه</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">شرایط خرید، دسترسی و بازگشت وجه</h1>
         <p className="text-sm text-slate-300">
           نسخه ۱.۰ — این ضوابط پیش از نهایی‌سازی پرداخت در اختیار خریدار قرار می‌گیرد و نسخه معتبر آن در سفارش ثبت می‌شود.
         </p>

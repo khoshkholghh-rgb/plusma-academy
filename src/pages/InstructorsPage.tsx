@@ -13,7 +13,7 @@ export function InstructorsPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3">
         <span className="text-xs font-bold text-[var(--primary)]">تیم آموزشی و مدرسان</span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">یادگیری از متخصصان درگیر در پروژه های واقعی</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">یادگیری از متخصصان درگیر در پروژه های واقعی</h1>
         <p className="text-sm text-slate-300 max-w-2xl">
           مدرسان پلاسما آکادمی از میان مدیران مالی، مشاوران مالیاتی، مهندسان کنترل کیفیت و تحلیلگران داده صنعت انتخاب شده اند.
         </p>

@@ -111,7 +111,7 @@ export function EmployersPage() {
         <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3">
             <span className="text-xs font-bold text-[var(--primary)]">خدمات کارفرمایان، ATS و تامین نیرو</span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold">جذب و توسعه نیروی متخصص بر پایه ارزیابی شایستگی</h1>
+            <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">جذب و توسعه نیروی متخصص بر پایه ارزیابی شایستگی</h1>
             <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
               ثبت درخواست نیرو، مدیریت مراحل جذب در Kanban، مشاهده پروفایل های ناشناس بانک استعدادها و آموزش بدو ورود.
             </p>
