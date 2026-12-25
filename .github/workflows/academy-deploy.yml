@@ -88,7 +88,7 @@ jobs:
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
           $E "plusma-academy@$HOST" '
-            set -euo pipefail
+            set -eu
             echo "=== /opt/plusma-academy ==="
             ls -ld /opt/plusma-academy /opt/plusma-academy/* 2>/dev/null || true
             echo "=== /opt/plusma-academy/server ==="
@@ -150,7 +150,7 @@ jobs:
           RUN_CODE_BAK="/opt/plusma-academy/backups/code-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
           RUN_DATA_BAK="/opt/plusma-academy/backups/data-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
           OUT=$($E "plusma-academy@$HOST" "
-            set -euo pipefail
+            set -eu
             install -d -m 700 /opt/plusma-academy/backups
             chmod 700 /opt/plusma-academy/backups
             PREV_SHA=\$(cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo 'unknown')
@@ -220,7 +220,7 @@ jobs:
           rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:/opt/plusma-academy/dist/"
           rsync -rlptc --chmod=D755,F644 $RSYNC_EXCLUDES -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
           $E "plusma-academy@$HOST" "
-            set -euo pipefail
+            set -eu
             cd /opt/plusma-academy/server
             npm ci --omit=dev --no-audit --no-fund
             sudo -n systemctl restart plusma-academy-api
@@ -254,7 +254,7 @@ jobs:
             FIND_EXCLUDES="$FIND_EXCLUDES ! -name '$name'"
           done
           $E "plusma-academy@$HOST" "
-            set -euo pipefail
+            set -eu
             test -s \"$RUN_CODE_BAK\"
             tar -tzf \"$RUN_CODE_BAK\" >/dev/null
             rm -rf /opt/plusma-academy/dist
