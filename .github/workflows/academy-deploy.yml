@@ -11,6 +11,10 @@ on:
         description: "انتشار کنترل‌شده روی سرور Production (فقط پس از تایید نهایی)"
         type: boolean
         default: false
+      preflight_only:
+        description: "بررسی فقط‌خواندنی مسیرهای سرویس، داده، آپلود و تنظیمات بدون تغییر"
+        type: boolean
+        default: false
       target_ref:
         description: "شاخه یا SHA دقیق مقصد برای استقرار (خالی = شاخه فعلی)"
         type: string
@@ -62,6 +66,41 @@ jobs:
           path: dist/
           retention-days: 3
 
+  preflight:
+    name: Read-Only Production Service Inspection
+    if: github.event_name == 'workflow_dispatch' && inputs.preflight_only && !inputs.deploy_to_production
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: آماده‌سازی اتصال SSH به سرور
+        env:
+          KEY: ${{ secrets.ACADEMY_DEPLOY_KEY }}
+          KNOWN: ${{ secrets.ACADEMY_DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/academy_deploy && chmod 600 ~/.ssh/academy_deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+
+      - name: بررسی فقط‌خواندنی مسیرهای واقعی سرویس، داده و آپلود (بدون چاپ Secret)
+        env:
+          HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+        run: |
+          E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          $E "plusma-academy@$HOST" '
+            set -euo pipefail
+            echo "=== /opt/plusma-academy ==="
+            ls -ld /opt/plusma-academy /opt/plusma-academy/* 2>/dev/null || true
+            echo "=== /opt/plusma-academy/server ==="
+            ls -ld /opt/plusma-academy/server/* 2>/dev/null || true
+            echo "=== systemd service metadata (paths only, no secret values) ==="
+            systemctl show plusma-academy-api --property=WorkingDirectory,EnvironmentFiles --no-pager 2>/dev/null || true
+            systemctl show plusma-academy-api --property=Environment --no-pager 2>/dev/null | tr " " "\n" | grep -E "^(Environment=)?(ACADEMY_DATA_DIR|ACADEMY_UPLOADS_DIR|PORT|HOST|NODE_ENV)=" || true
+            echo "=== deployed_sha & health ==="
+            cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo "no .deployed_sha"
+            curl -sf http://127.0.0.1:4100/api/health
+          '
+
   deploy:
     name: Controlled Production Deploy (workflow_dispatch only)
     needs: ci
@@ -102,7 +141,7 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/academy_deploy && chmod 600 ~/.ssh/academy_deploy
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
 
-      - name: Preflight، کشف مسیرهای سرویس و تهیه پشتیبان اختصاصی همین Run
+      - name: Preflight، کشف پویا و تهیه پشتیبان محرمانه و معتبر همین Run
         id: backup
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
@@ -112,19 +151,35 @@ jobs:
           RUN_DATA_BAK="/opt/plusma-academy/backups/data-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
           OUT=$($E "plusma-academy@$HOST" "
             set -euo pipefail
-            mkdir -p /opt/plusma-academy/backups
+            install -d -m 700 /opt/plusma-academy/backups
+            chmod 700 /opt/plusma-academy/backups
             PREV_SHA=\$(cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo 'unknown')
             curl -sf http://127.0.0.1:4100/api/health >/dev/null
             SVC_ENV=\$(systemctl show plusma-academy-api --property=Environment,EnvironmentFiles,WorkingDirectory --no-pager 2>/dev/null || true)
             DATA_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_DATA_DIR=//p' | head -n1)
             UPLOADS_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_UPLOADS_DIR=//p' | head -n1)
             ENV_FILES=\$(printf '%s\n' \"\$SVC_ENV\" | sed -n 's/^EnvironmentFiles=//p' | sed 's/ ([^)]*)//g')
+            PROTECTED_NAMES='node_modules data uploads .env*'
+            TAR_EXCLUDES='--exclude=server/node_modules --exclude=server/data --exclude=server/uploads --exclude=server/.env*'
+            for p in \"\$DATA_DIR\" \"\$UPLOADS_DIR\" \$ENV_FILES; do
+              case \"\$p\" in
+                /opt/plusma-academy/server/*)
+                  rel=\"\${p#/opt/plusma-academy/server/}\"
+                  top=\"\${rel%%/*}\"
+                  if [ -n \"\$top\" ]; then
+                    PROTECTED_NAMES=\"\$PROTECTED_NAMES \$top\"
+                    TAR_EXCLUDES=\"\$TAR_EXCLUDES --exclude=server/\$top\"
+                  fi
+                  ;;
+              esac
+            done
             INCLUDE_PATHS=''
             for p in dist server; do
               [ -e \"/opt/plusma-academy/\$p\" ] && INCLUDE_PATHS=\"\$INCLUDE_PATHS \$p\"
             done
             [ -n \"\$INCLUDE_PATHS\" ]
-            tar -czf \"$RUN_CODE_BAK\" --exclude='server/node_modules' --exclude='server/data' --exclude='server/uploads' -C /opt/plusma-academy \$INCLUDE_PATHS
+            tar -czf \"$RUN_CODE_BAK\" \$TAR_EXCLUDES -C /opt/plusma-academy \$INCLUDE_PATHS
+            chmod 600 \"$RUN_CODE_BAK\"
             test -s \"$RUN_CODE_BAK\"
             tar -tzf \"$RUN_CODE_BAK\" >/dev/null
             DATA_ARGS=''
@@ -133,16 +188,20 @@ jobs:
             done
             if [ -n \"\$DATA_ARGS\" ]; then
               tar -czf \"$RUN_DATA_BAK\" \$DATA_ARGS
+              chmod 600 \"$RUN_DATA_BAK\"
               test -s \"$RUN_DATA_BAK\"
               tar -tzf \"$RUN_DATA_BAK\" >/dev/null
             fi
             echo \"PREV_SHA=\$PREV_SHA\"
+            echo \"PROTECTED_NAMES=\$PROTECTED_NAMES\"
           ")
           PREV_SHA=$(printf '%s\n' "$OUT" | sed -n 's/^PREV_SHA=//p' | tail -n1)
+          PROTECTED_NAMES=$(printf '%s\n' "$OUT" | sed -n 's/^PROTECTED_NAMES=//p' | tail -n1)
           echo "prev_sha=${PREV_SHA:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "protected_names=${PROTECTED_NAMES:-node_modules data uploads .env*}" >> "$GITHUB_OUTPUT"
           echo "backup_file=$RUN_CODE_BAK" >> "$GITHUB_OUTPUT"
           echo "backup_ready=1" >> "$GITHUB_OUTPUT"
-          echo "Verified run-specific backup: $RUN_CODE_BAK (prev_sha=${PREV_SHA:-unknown})"
+          echo "Verified confidential run-specific backup: $RUN_CODE_BAK (prev_sha=${PREV_SHA:-unknown})"
 
       - name: انتشار کد، بررسی سلامت و Smoke Test
         id: deploy
@@ -150,11 +209,16 @@ jobs:
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
           TARGET_SHA: ${{ needs.ci.outputs.tested_sha }}
+          PROTECTED_NAMES: ${{ steps.backup.outputs.protected_names }}
         run: |
           echo "changes_started=1" >> "$GITHUB_OUTPUT"
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          RSYNC_EXCLUDES=""
+          for name in $PROTECTED_NAMES; do
+            RSYNC_EXCLUDES="$RSYNC_EXCLUDES --exclude=$name"
+          done
           rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:/opt/plusma-academy/dist/"
-          rsync -rlptc --chmod=D755,F644 --exclude 'node_modules' --exclude 'data' --exclude 'uploads' --exclude '.env*' -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
+          rsync -rlptc --chmod=D755,F644 $RSYNC_EXCLUDES -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
           $E "plusma-academy@$HOST" "
             set -euo pipefail
             cd /opt/plusma-academy/server
@@ -182,14 +246,19 @@ jobs:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
           RUN_CODE_BAK: ${{ steps.backup.outputs.backup_file }}
           PREV_SHA: ${{ steps.backup.outputs.prev_sha }}
+          PROTECTED_NAMES: ${{ steps.backup.outputs.protected_names }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          FIND_EXCLUDES="! -name 'server'"
+          for name in $PROTECTED_NAMES; do
+            FIND_EXCLUDES="$FIND_EXCLUDES ! -name '$name'"
+          done
           $E "plusma-academy@$HOST" "
             set -euo pipefail
             test -s \"$RUN_CODE_BAK\"
             tar -tzf \"$RUN_CODE_BAK\" >/dev/null
             rm -rf /opt/plusma-academy/dist
-            find /opt/plusma-academy/server -maxdepth 1 ! -name 'server' ! -name 'data' ! -name 'uploads' ! -name 'node_modules' ! -name '.env*' -exec rm -rf {} +
+            find /opt/plusma-academy/server -maxdepth 1 $FIND_EXCLUDES -exec rm -rf {} +
             tar -xzf \"$RUN_CODE_BAK\" -C /opt/plusma-academy
             cd /opt/plusma-academy/server
             npm ci --omit=dev --no-audit --no-fund
