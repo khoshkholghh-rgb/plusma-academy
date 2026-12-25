@@ -166,7 +166,7 @@ jobs:
             chmod 700 \"\$REAL_BAK\" \"\$REAL_BAK/code\" \"\$REAL_BAK/pg\" \"\$REAL_BAK/data\"
             test -w \"\$REAL_BAK\"
             PREV_SHA=\$(cat \"\$REAL_BAK/.deployed_sha\" 2>/dev/null || echo 'unknown')
-            curl -sf http://127.0.0.1:4100/api/health >/dev/null
+            HEALTH_JSON=\$(curl -sf http://127.0.0.1:4100/api/health)
             SVC_ENV=\$(systemctl show plusma-academy-api --property=Environment,EnvironmentFiles,WorkingDirectory --no-pager 2>/dev/null || true)
             DATA_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_DATA_DIR=//p' | head -n1)
             UPLOADS_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_UPLOADS_DIR=//p' | head -n1)
@@ -195,7 +195,10 @@ jobs:
             if [ -z \"\$DB_URL\" ] && [ -r \"\$REAL_BAK/.pg.env\" ]; then
               DB_URL=\$(sed -n 's/^DATABASE_URL=//p' \"\$REAL_BAK/.pg.env\" | head -n1)
             fi
-            if [ -n \"\$DB_URL\" ] && command -v pg_dump >/dev/null 2>&1; then
+            if printf '%s' \"\$HEALTH_JSON\" | grep -q '\"dbMode\":\"postgresql\"'; then
+              command -v pg_dump >/dev/null 2>&1 || { echo 'ERROR: pg_dump is required in PostgreSQL mode' >&2; exit 1; }
+              command -v pg_restore >/dev/null 2>&1 || { echo 'ERROR: pg_restore is required in PostgreSQL mode' >&2; exit 1; }
+              [ -n \"\$DB_URL\" ] || { echo 'ERROR: DATABASE_URL missing for PostgreSQL backup (expected in service env or .pg.env)' >&2; exit 1; }
               RUN_PG_BAK=\"\$REAL_BAK/pg/pg-$RUN_TAG.dump\"
               pg_dump -Fc --no-owner --no-acl \"\$DB_URL\" -f \"\$RUN_PG_BAK\"
               chmod 600 \"\$RUN_PG_BAK\"

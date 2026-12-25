@@ -1,0 +1,95 @@
+name: academy-scheduled-backup
+
+on:
+  schedule:
+    # Daily at 02:30 UTC (06:00 Tehran) independent of deployments
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: academy-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Scheduled Independent Backup (PostgreSQL + Data)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: آماده‌سازی اتصال SSH به سرور
+        env:
+          KEY: ${{ secrets.ACADEMY_DEPLOY_KEY }}
+          KNOWN: ${{ secrets.ACADEMY_DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$KNOWN" ] || [ -z "$HOST" ]; then
+            echo "::error::کلیدهای اتصال تنظیم نشده‌اند."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/academy_deploy && chmod 600 ~/.ssh/academy_deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+
+      - name: تهیه پشتیبان زمان‌بندی‌شده PostgreSQL و داده‌ها با مجوز 700/600
+        env:
+          HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+          BACKUP_ROOT: ${{ vars.ACADEMY_BACKUP_DIR || '/var/backups/plusma-academy' }}
+          RUN_TAG: "sched-${{ github.run_id }}-${{ github.run_attempt }}"
+        run: |
+          E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          $E "plusma-academy@$HOST" "
+            set -eu
+            umask 077
+            REAL_DIST=\$(realpath /opt/plusma-academy/dist)
+            REAL_SERVER=\$(realpath /opt/plusma-academy/server)
+            REAL_BAK=\$(realpath -m \"$BACKUP_ROOT\")
+            case \"\$REAL_BAK\" in
+              \"\$REAL_DIST\"*|\"\$REAL_SERVER\"*)
+                echo \"ERROR: BACKUP_ROOT (\$REAL_BAK) must be outside dist/server\" >&2
+                exit 1
+                ;;
+            esac
+            install -d -m 700 \"\$REAL_BAK\" \"\$REAL_BAK/pg\" \"\$REAL_BAK/data\"
+            chmod 700 \"\$REAL_BAK\" \"\$REAL_BAK/pg\" \"\$REAL_BAK/data\"
+            test -w \"\$REAL_BAK\"
+
+            HEALTH_JSON=\$(curl -sf http://127.0.0.1:4100/api/health)
+            SVC_ENV=\$(systemctl show plusma-academy-api --property=Environment,EnvironmentFiles --no-pager 2>/dev/null || true)
+            DATA_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_DATA_DIR=//p' | head -n1)
+            UPLOADS_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_UPLOADS_DIR=//p' | head -n1)
+            ENV_FILES=\$(printf '%s\n' \"\$SVC_ENV\" | sed -n 's/^EnvironmentFiles=//p' | sed 's/ ([^)]*)//g')
+            DB_URL=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^DATABASE_URL=//p' | head -n1)
+            if [ -z \"\$DB_URL\" ] && [ -r \"\$REAL_BAK/.pg.env\" ]; then
+              DB_URL=\$(sed -n 's/^DATABASE_URL=//p' \"\$REAL_BAK/.pg.env\" | head -n1)
+            fi
+
+            if printf '%s' \"\$HEALTH_JSON\" | grep -q '\"dbMode\":\"postgresql\"'; then
+              command -v pg_dump >/dev/null 2>&1 || { echo 'ERROR: pg_dump missing' >&2; exit 1; }
+              command -v pg_restore >/dev/null 2>&1 || { echo 'ERROR: pg_restore missing' >&2; exit 1; }
+              [ -n \"\$DB_URL\" ] || { echo 'ERROR: DATABASE_URL missing for PostgreSQL backup' >&2; exit 1; }
+              PG_BAK=\"\$REAL_BAK/pg/pg-$RUN_TAG.dump\"
+              pg_dump -Fc --no-owner --no-acl \"\$DB_URL\" -f \"\$PG_BAK\"
+              chmod 600 \"\$PG_BAK\"
+              test -s \"\$PG_BAK\"
+              pg_restore --list \"\$PG_BAK\" >/dev/null
+              echo \"PostgreSQL backup verified: \$PG_BAK\"
+            fi
+
+            DATA_ARGS=''
+            for dp in /opt/plusma-academy/data /opt/plusma-academy/uploads /opt/plusma-academy/server/data /opt/plusma-academy/server/uploads \"\$DATA_DIR\" \"\$UPLOADS_DIR\" \$ENV_FILES; do
+              [ -n \"\$dp\" ] && [ -r \"\$dp\" ] && DATA_ARGS=\"\$DATA_ARGS \$dp\"
+            done
+            if [ -n \"\$DATA_ARGS\" ]; then
+              DATA_BAK=\"\$REAL_BAK/data/data-$RUN_TAG.tar.gz\"
+              tar -czf \"\$DATA_BAK\" \$DATA_ARGS
+              chmod 600 \"\$DATA_BAK\"
+              test -s \"\$DATA_BAK\"
+              tar -tzf \"\$DATA_BAK\" >/dev/null
+            fi
+
+            ls -1t \"\$REAL_BAK/pg\"/pg-*.dump 2>/dev/null | tail -n +15 | xargs -r rm -f --
+            ls -1t \"\$REAL_BAK/data\"/data-*.tar.gz 2>/dev/null | tail -n +15 | xargs -r rm -f --
+          "
