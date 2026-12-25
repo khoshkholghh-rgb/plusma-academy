@@ -99,7 +99,7 @@ export function InstructorStorefrontPage() {
           <Sparkles className="w-4 h-4" />
           <span>فروشگاه مدرس</span>
         </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">{data.instructor.name}</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">{data.instructor.name}</h1>
         <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
           همه دوره‌ها، بسته‌های آموزشی و جلسات منتورینگ این مدرس در پلاسما آکادمی.
         </p>

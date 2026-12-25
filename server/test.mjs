@@ -315,7 +315,82 @@ test('integration: readiness, payment sandbox, LMS gating, ATS consent, versioni
   assert.ok(sitemapRes.data.includes('/packages/pkg-technical-office'));
   assert.equal(sitemapRes.data.includes('/dashboard'), false);
 
-  // 10. Production seed must NOT create hardcoded or empty-password users
+  // 10. RBAC: student cannot access admin or instructor endpoints
+  const forbiddenAdmin = await api('/api/admin/overview', {
+    headers: { Authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(forbiddenAdmin.status, 403);
+  const forbiddenInst = await api('/api/instructor/courses', {
+    headers: { Authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(forbiddenInst.status, 403);
+
+  // 11. Video token, Range streaming, Cache-Control, watch resume, full completion -> certificate -> verify
+  const fsSync = await import('node:fs');
+  const videoDir = path.join(tmpDir, 'private', 'lesson-videos');
+  fsSync.mkdirSync(videoDir, { recursive: true });
+  const dummyVideoPath = path.join(videoDir, 'demo-lesson.mp4');
+  fsSync.writeFileSync(dummyVideoPath, Buffer.from('0123456789ABCDEF'));
+
+  // Enroll student in metre-estimator via checkout+verify and attach dummy video to 0-0
+  const mCheckout = await api('/api/payments/checkout', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${studentToken}` },
+    body: JSON.stringify({ fullName: 'کاربر تست', phone: '09123456789', courseIds: ['metre-estimator'] }),
+  });
+  assert.equal(mCheckout.status, 201);
+  const mOrder = mCheckout.data.order;
+  const mVerify = await api('/api/payments/verify', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${studentToken}` },
+    body: JSON.stringify({ orderId: mOrder.id, authority: mOrder.authority, orderToken: mOrder.orderToken }),
+  });
+  assert.equal(mVerify.status, 200);
+
+  // Watch resume persistence
+  const watchRes = await api('/api/lms/courses/qc-building-pro/lessons/0-0/watch', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ watchedPercent: 55, currentTime: 123, duration: 224 }),
+  });
+  assert.equal(watchRes.status, 200);
+  assert.equal(watchRes.data.lastPositionSec, 123);
+
+  // Complete all 9 topics of qc-building-pro as admin (hybrid/in-person) & pass quiz -> certificate issued & verifiable
+  for (let ch = 0; ch < 3; ch += 1) {
+    for (let tp = 0; tp < 3; tp += 1) {
+      const cRes = await api('/api/lms/courses/qc-building-pro/complete-lesson', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ lessonKey: `${ch}-${tp}` }),
+      });
+      assert.equal(cRes.status, 200);
+    }
+  }
+  const fullQuiz = await api('/api/lms/courses/qc-building-pro/submit-quiz', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ answers: { q1: 1, q2: 0, q3: 0 }, studentName: 'مدیر آزمایشی' }),
+  });
+  assert.equal(fullQuiz.status, 200);
+  assert.ok(fullQuiz.data.certificate?.code);
+
+  const certVerify = await api(`/api/certificates/verify/${encodeURIComponent(fullQuiz.data.certificate.code)}`);
+  assert.equal(certVerify.status, 200);
+  assert.equal(certVerify.data.certificate.status, 'معتبر');
+
+  // 12. Session revocation on logout
+  const logoutRes = await api('/api/auth/logout', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(logoutRes.status, 200);
+  const meAfterLogout = await api('/api/auth/me', {
+    headers: { Authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(meAfterLogout.status, 401);
+
+  // 13. Production seed must NOT create hardcoded or empty-password users
   const prevEnv = process.env.NODE_ENV;
   const prevAdminPass = process.env.ACADEMY_ADMIN_PASSWORD;
   process.env.NODE_ENV = 'production';

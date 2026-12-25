@@ -433,7 +433,7 @@ function AdminPanelContent() {
       <div className="p-6 sm:p-8 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1.5">
           <span className="text-xs font-bold text-[var(--primary)]">پنل جامع مدیریت پلاسما آکادمی (CMS)</span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">مدیریت دوره ها، رسانه، مقالات و تنظیمات سایت</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">مدیریت دوره ها، رسانه، مقالات و تنظیمات سایت</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <button

@@ -16,7 +16,7 @@ export function FreeLessonsPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10">
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3">
         <span className="text-xs font-bold text-[var(--primary)]">آموزش رایگان و تمرین تعاملی</span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">پیش از ثبت نام، کیفیت آموزش را بسنجید</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">پیش از ثبت نام، کیفیت آموزش را بسنجید</h1>
         <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
           مجموعه تمرین های عملی برگرفته از دوره های فنی، مالی و دیجیتال آکادمی با بازخورد آنی.
         </p>

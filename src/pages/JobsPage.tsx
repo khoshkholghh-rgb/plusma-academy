@@ -202,7 +202,7 @@ export function JobsPage() {
               </span>
             )}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">{selectedJob.title}</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">{selectedJob.title}</h1>
           <div className="text-xs text-slate-300">{selectedJob.company} • اعتبار آگهی تا {selectedJob.validThrough}</div>
         </div>
 
@@ -335,7 +335,7 @@ export function JobsPage() {
         <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3">
             <span className="text-xs font-bold text-[var(--gold)]">مرکز توسعه شغلی پلاسما</span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold">فرصت های شغلی و مسیر ورود به بازار کار</h1>
+            <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">فرصت های شغلی و مسیر ورود به بازار کار</h1>
             <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
               استفاده از خدمات شغلی، رزومه ساز و ارسال درخواست کار برای تمام متخصصان و کارجویان (حتی بدون شرکت در دوره) آزاد است.
             </p>

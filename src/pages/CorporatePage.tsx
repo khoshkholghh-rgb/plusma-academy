@@ -180,7 +180,7 @@ export function CorporatePage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-12">
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3">
         <span className="text-xs font-bold text-[var(--primary)]">آموزش سازمانی پلاسما آکادمی</span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">توانمندسازی تیم های فنی، مالی و مدیریتی شرکت ها</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">توانمندسازی تیم های فنی، مالی و مدیریتی شرکت ها</h1>
         <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
           نیاز آموزشی تیم را می سنجیم، سرفصل را بر پایه مسئله واقعی شرکت طراحی می کنیم و اثرگذاری آن را ارزیابی می کنیم.
         </p>

@@ -28,10 +28,16 @@ jobs:
     name: CI (TypeScript, Lint, Build & Backend Tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      tested_sha: ${{ steps.meta.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.inputs.target_ref || github.ref }}
+
+      - name: ثبت SHA دقیق نسخه آزمایش‌شده
+        id: meta
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v5
         with:
@@ -59,13 +65,23 @@ jobs:
   deploy:
     name: Controlled Production Deploy (workflow_dispatch only)
     needs: ci
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy_to_production
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_to_production && needs.ci.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.target_ref || github.ref }}
+          ref: ${{ needs.ci.outputs.tested_sha }}
+
+      - name: تایید تطابق دقیق SHA آزمایش‌شده و نسخه استقرار
+        run: |
+          CURRENT_SHA=$(git rev-parse HEAD)
+          TESTED_SHA="${{ needs.ci.outputs.tested_sha }}"
+          if [ "$CURRENT_SHA" != "$TESTED_SHA" ]; then
+            echo "::error::عدم تطابق SHA: tested=$TESTED_SHA current=$CURRENT_SHA"
+            exit 1
+          fi
+          echo "Verified exact SHA: $CURRENT_SHA"
 
       - uses: actions/download-artifact@v4
         with:
@@ -73,7 +89,6 @@ jobs:
           path: dist/
 
       - name: آماده‌سازی اتصال SSH به سرور
-        id: ssh
         env:
           KEY: ${{ secrets.ACADEMY_DEPLOY_KEY }}
           KNOWN: ${{ secrets.ACADEMY_DEPLOY_KNOWN_HOSTS }}
@@ -87,51 +102,55 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/academy_deploy && chmod 600 ~/.ssh/academy_deploy
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
 
-      - name: بررسی آمادگی سرور، ثبت SHA قبلی و تهیه پشتیبان معتبر
+      - name: بررسی آمادگی سرور، تهیه پشتیبان معتبر و تایید سلامت آرشیو
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          NEW_SHA=$(git rev-parse HEAD)
-          echo "TARGET_SHA=$NEW_SHA"
-          $E "plusma-academy@$HOST" "
-            set -e
+          $E "plusma-academy@$HOST" '
+            set -euo pipefail
             mkdir -p /opt/plusma-academy/backups
-            PREV_SHA=\$(cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo 'unknown')
-            echo \"PREV_SHA=\$PREV_SHA\"
-            TS=\$(date +%Y%m%d-%H%M%S)
-            tar -czf \"/opt/plusma-academy/backups/backup-\$TS.tar.gz\" \
-              -C /opt/plusma-academy dist server data 2>/dev/null || true
-            ln -sfn \"/opt/plusma-academy/backups/backup-\$TS.tar.gz\" /opt/plusma-academy/backups/latest.tar.gz
-            curl -sf http://127.0.0.1:4100/api/health >/dev/null || echo 'pre-deploy health check warning'
-          "
+            PREV_SHA=$(cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo "unknown")
+            echo "PREV_SHA=$PREV_SHA"
+            curl -sf http://127.0.0.1:4100/api/health >/dev/null
+            TS=$(date +%Y%m%d-%H%M%S)
+            CODE_BAK="/opt/plusma-academy/backups/code-$TS.tar.gz"
+            DATA_BAK="/opt/plusma-academy/backups/data-$TS.tar.gz"
+            INCLUDE_PATHS=""
+            for p in dist server; do
+              [ -e "/opt/plusma-academy/$p" ] && INCLUDE_PATHS="$INCLUDE_PATHS $p"
+            done
+            if [ -z "$INCLUDE_PATHS" ]; then
+              echo "No existing dist/server directory found to back up" >&2
+              exit 1
+            fi
+            tar -czf "$CODE_BAK" --exclude="server/node_modules" --exclude="server/data" --exclude="server/uploads" -C /opt/plusma-academy $INCLUDE_PATHS
+            test -s "$CODE_BAK"
+            tar -tzf "$CODE_BAK" >/dev/null
+            ln -sfn "$CODE_BAK" /opt/plusma-academy/backups/latest-code.tar.gz
+            DATA_PATHS=""
+            for dp in data uploads server/data server/uploads; do
+              [ -e "/opt/plusma-academy/$dp" ] && DATA_PATHS="$DATA_PATHS $dp"
+            done
+            if [ -n "$DATA_PATHS" ]; then
+              tar -czf "$DATA_BAK" -C /opt/plusma-academy $DATA_PATHS
+              test -s "$DATA_BAK"
+              tar -tzf "$DATA_BAK" >/dev/null
+              ln -sfn "$DATA_BAK" /opt/plusma-academy/backups/latest-data.tar.gz
+            fi
+            echo "Backup verified: $CODE_BAK"
+          '
 
-      - name: انتشار کنترل‌شده بدون حذف data و uploads
+      - name: انتشار کد و اجرای بررسی‌های سلامت و Smoke Test
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+          TARGET_SHA: ${{ needs.ci.outputs.tested_sha }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
           rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:/opt/plusma-academy/dist/"
           rsync -rlptc --chmod=D755,F644 --exclude 'node_modules' --exclude 'data' --exclude 'uploads' -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
-
-      - name: ری‌استارت سرویس، Health Check، Smoke Test و Rollback خودکار در صورت خطا
-        env:
-          HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
-        run: |
-          E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          NEW_SHA=$(git rev-parse HEAD)
           $E "plusma-academy@$HOST" "
-            set -e
-            rollback() {
-              echo 'Deployment check failed! Rolling back to previous backup...' >&2
-              if [ -f /opt/plusma-academy/backups/latest.tar.gz ]; then
-                tar -xzf /opt/plusma-academy/backups/latest.tar.gz -C /opt/plusma-academy
-                cd /opt/plusma-academy/server
-                npm ci --omit=dev --no-audit --no-fund
-                sudo -n systemctl restart plusma-academy-api
-              fi
-              exit 1
-            }
+            set -euo pipefail
             cd /opt/plusma-academy/server
             npm ci --omit=dev --no-audit --no-fund
             sudo -n systemctl restart plusma-academy-api
@@ -143,10 +162,40 @@ jobs:
                 break
               fi
             done
-            [ \"\$OK\" -eq 1 ] || rollback
-            curl -sf http://127.0.0.1:4100/api/bootstrap >/dev/null || rollback
-            curl -sf http://127.0.0.1:4100/api/sitemap.xml | grep -q '<urlset' || rollback
-            curl -sfI https://academy.plusmaco.ir/ >/dev/null || rollback
-            echo \"$NEW_SHA\" > /opt/plusma-academy/.deployed_sha
-            echo \"Deployed SHA: $NEW_SHA\"
+            [ \"\$OK\" -eq 1 ]
+            curl -sf http://127.0.0.1:4100/api/bootstrap >/dev/null
+            curl -sf http://127.0.0.1:4100/api/sitemap.xml | grep -q '<urlset'
+            curl -sfI https://academy.plusmaco.ir/ >/dev/null
+            echo \"$TARGET_SHA\" > /opt/plusma-academy/.deployed_sha
+            echo \"Deployed SHA: $TARGET_SHA\"
           "
+
+      - name: بازگشت خودکار کد (Rollback) در صورت شکست بدون حذف داده‌های کاربران
+        if: failure()
+        env:
+          HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+        run: |
+          E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          $E "plusma-academy@$HOST" '
+            set -euo pipefail
+            CODE_BAK="/opt/plusma-academy/backups/latest-code.tar.gz"
+            if [ ! -f "$CODE_BAK" ]; then
+              echo "Rollback archive missing!" >&2
+              exit 1
+            fi
+            rm -rf /opt/plusma-academy/dist
+            find /opt/plusma-academy/server -maxdepth 1 ! -name "server" ! -name "data" ! -name "uploads" ! -name "node_modules" -exec rm -rf {} +
+            tar -xzf "$CODE_BAK" -C /opt/plusma-academy
+            cd /opt/plusma-academy/server
+            npm ci --omit=dev --no-audit --no-fund
+            sudo -n systemctl restart plusma-academy-api
+            for i in $(seq 1 10); do
+              sleep 2
+              if curl -sf http://127.0.0.1:4100/api/health >/dev/null; then
+                echo "Rollback succeeded and health check OK"
+                exit 0
+              fi
+            done
+            echo "Rollback health check failed!" >&2
+            exit 1
+          '

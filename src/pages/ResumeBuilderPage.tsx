@@ -44,7 +44,7 @@ export function ResumeBuilderPage() {
       <div className="no-print p-6 sm:p-8 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
           <span className="text-xs font-bold text-[var(--gold)]">رزومه ساز استاندارد پلاسما آکادمی</span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">ساخت رزومه حرفه ای فارسی (سازگار با ATS)</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">ساخت رزومه حرفه ای فارسی (سازگار با ATS)</h1>
           <p className="text-xs text-slate-300">ذخیره خودکار در هر مرحله • تکمیل فعلی: {completionPct}٪</p>
         </div>
         <button

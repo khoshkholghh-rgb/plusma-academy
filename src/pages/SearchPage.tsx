@@ -89,7 +89,7 @@ export function SearchPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
-      <h1 className="text-2xl font-black mb-6">جستجو در پلاسما آکادمی</h1>
+      <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)] mb-6">جستجو در پلاسما آکادمی</h1>
 
       <form onSubmit={handleSubmit} className="flex gap-2 mb-8">
         <div className="relative flex-1">

@@ -34,7 +34,7 @@ export function VerifyCertificatePage() {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
       <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white space-y-3 text-center">
         <Award className="w-10 h-10 text-[var(--primary)] mx-auto" />
-        <h1 className="text-2xl sm:text-3xl font-extrabold">استعلام و تایید اصالت گواهینامه</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">استعلام و تایید اصالت گواهینامه</h1>
         <p className="text-sm text-slate-300 max-w-xl mx-auto">
           کد یکتای درج شده روی گواهینامه پلاسما آکادمی را وارد کنید تا مشخصات دانش پژوه و دوره نمایش داده شود.
         </p>

@@ -56,7 +56,7 @@ export function MediaHubPage() {
         <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3">
             <span className="text-xs font-bold text-[var(--primary)]">رسانه آموزشی پلاسما آکادمی</span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold">پادکست ها، ویدئوها و اسلایدهای آموزشی تخصصی</h1>
+            <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">پادکست ها، ویدئوها و اسلایدهای آموزشی تخصصی</h1>
             <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
               گفت وگوهای صوتی، ویدئوهای آموزشی با نریشن فارسی و فایل های پاورپوینت برندشده در حوزه مهندسی، مالیات و ابزارهای دیجیتال.
             </p>

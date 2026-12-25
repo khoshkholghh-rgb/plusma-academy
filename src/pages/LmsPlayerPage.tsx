@@ -248,7 +248,7 @@ export function LmsPlayerPage() {
       <div className="no-print p-6 sm:p-8 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2">
           <span className="text-xs font-bold text-[var(--primary)]">سامانه مدیریت یادگیری (LMS)</span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold">{course.title}</h1>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">{course.title}</h1>
           <div className="text-xs text-slate-300">پیشرفت واقعی بر اساس تکمیل درس ها و قبولی آزمون: {progressPct}٪</div>
         </div>
         <Link to="/dashboard" className="px-4 py-2.5 rounded-xl border border-white/20 text-xs font-bold hover:bg-white/10">

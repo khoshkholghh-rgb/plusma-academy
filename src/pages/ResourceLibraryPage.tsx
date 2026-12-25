@@ -70,7 +70,7 @@ function ResourceLibraryContent() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6">
       <Reveal>
         <div className="space-y-2">
-          <h1 className="text-2xl font-extrabold flex items-center gap-2">
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)] flex items-center gap-2">
             <BookOpen className="w-6 h-6 text-[var(--primary)]" />
             کتابخانه منابع
           </h1>

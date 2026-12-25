@@ -72,7 +72,7 @@ export function InstructorPortalPage() {
           <Sparkles className="w-4 h-4" />
           <span>همکاری با پلاسما آکادمی</span>
         </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">پورتال اساتید و مدرسان تخصصی</h1>
+        <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">پورتال اساتید و مدرسان تخصصی</h1>
         <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
           تجربه عملی خود در پروژه‌های ساختمانی، دفتر فنی، مالیات یا اکسل را به دوره‌های کاربردی تبدیل کنید و در کنار اکوسیستم پلاسما به بازار کار آموزش دهید.
         </p>
@@ -226,7 +226,7 @@ function InstructorPortalContent() {
         <div className="p-8 sm:p-10 rounded-3xl bg-[var(--navy)] text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3">
             <span className="text-xs font-bold text-[var(--primary)]">پورتال مدرسان پلاسما آکادمی</span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold">بارگذاری و فروش دوره های برخط و آفلاین</h1>
+            <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">بارگذاری و فروش دوره‌های برخط و ضبط‌شده با پخش برخط</h1>
             <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
               اساتید و متخصصان می توانند دوره های آنلاین زنده (برخط) یا بسته های ویدئویی ضبط شده (آفلاین) خود را ثبت کرده و پس از تایید آکادمی بفروشند.
             </p>
