@@ -147,13 +147,13 @@ jobs:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          RUN_CODE_BAK="/opt/plusma-academy/backups/code-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
-          RUN_DATA_BAK="/opt/plusma-academy/backups/data-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
+          RUN_CODE_BAK="\$HOME/backups/code-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
+          RUN_DATA_BAK="\$HOME/backups/data-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
           OUT=$($E "plusma-academy@$HOST" "
             set -eu
-            install -d -m 700 /opt/plusma-academy/backups
-            chmod 700 /opt/plusma-academy/backups
-            PREV_SHA=\$(cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo 'unknown')
+            install -d -m 700 \"\$HOME/backups\"
+            chmod 700 \"\$HOME/backups\"
+            PREV_SHA=\$(cat \"\$HOME/.deployed_sha\" 2>/dev/null || echo 'unknown')
             curl -sf http://127.0.0.1:4100/api/health >/dev/null
             SVC_ENV=\$(systemctl show plusma-academy-api --property=Environment,EnvironmentFiles,WorkingDirectory --no-pager 2>/dev/null || true)
             DATA_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_DATA_DIR=//p' | head -n1)
@@ -184,7 +184,7 @@ jobs:
             tar -tzf \"$RUN_CODE_BAK\" >/dev/null
             DATA_ARGS=''
             for dp in /opt/plusma-academy/data /opt/plusma-academy/uploads /opt/plusma-academy/server/data /opt/plusma-academy/server/uploads \"\$DATA_DIR\" \"\$UPLOADS_DIR\" \$ENV_FILES; do
-              [ -n \"\$dp\" ] && [ -e \"\$dp\" ] && DATA_ARGS=\"\$DATA_ARGS \$dp\"
+              [ -n \"\$dp\" ] && [ -r \"\$dp\" ] && DATA_ARGS=\"\$DATA_ARGS \$dp\"
             done
             if [ -n \"\$DATA_ARGS\" ]; then
               tar -czf \"$RUN_DATA_BAK\" \$DATA_ARGS
@@ -194,14 +194,16 @@ jobs:
             fi
             echo \"PREV_SHA=\$PREV_SHA\"
             echo \"PROTECTED_NAMES=\$PROTECTED_NAMES\"
+            echo \"BAK_PATH=\$(eval echo \"$RUN_CODE_BAK\")\"
           ")
           PREV_SHA=$(printf '%s\n' "$OUT" | sed -n 's/^PREV_SHA=//p' | tail -n1)
           PROTECTED_NAMES=$(printf '%s\n' "$OUT" | sed -n 's/^PROTECTED_NAMES=//p' | tail -n1)
+          BAK_PATH=$(printf '%s\n' "$OUT" | sed -n 's/^BAK_PATH=//p' | tail -n1)
           echo "prev_sha=${PREV_SHA:-unknown}" >> "$GITHUB_OUTPUT"
           echo "protected_names=${PROTECTED_NAMES:-node_modules data uploads .env*}" >> "$GITHUB_OUTPUT"
-          echo "backup_file=$RUN_CODE_BAK" >> "$GITHUB_OUTPUT"
+          echo "backup_file=$BAK_PATH" >> "$GITHUB_OUTPUT"
           echo "backup_ready=1" >> "$GITHUB_OUTPUT"
-          echo "Verified confidential run-specific backup: $RUN_CODE_BAK (prev_sha=${PREV_SHA:-unknown})"
+          echo "Verified confidential run-specific backup: $BAK_PATH (prev_sha=${PREV_SHA:-unknown})"
 
       - name: انتشار کد، بررسی سلامت و Smoke Test
         id: deploy
@@ -236,7 +238,7 @@ jobs:
             curl -sf http://127.0.0.1:4100/api/bootstrap >/dev/null
             curl -sf http://127.0.0.1:4100/api/sitemap.xml | grep -q '<urlset'
             curl -sfI https://academy.plusmaco.ir/ >/dev/null
-            echo \"$TARGET_SHA\" > /opt/plusma-academy/.deployed_sha
+            echo \"$TARGET_SHA\" > \"\$HOME/.deployed_sha\"
             echo \"Deployed SHA: $TARGET_SHA\"
           "
 
@@ -257,7 +259,7 @@ jobs:
             set -eu
             test -s \"$RUN_CODE_BAK\"
             tar -tzf \"$RUN_CODE_BAK\" >/dev/null
-            rm -rf /opt/plusma-academy/dist
+            rm -rf /opt/plusma-academy/dist/*
             find /opt/plusma-academy/server -maxdepth 1 $FIND_EXCLUDES -exec rm -rf {} +
             tar -xzf \"$RUN_CODE_BAK\" -C /opt/plusma-academy
             cd /opt/plusma-academy/server
@@ -272,8 +274,8 @@ jobs:
               fi
             done
             [ \"\$OK\" -eq 1 ]
-            echo \"$PREV_SHA\" > /opt/plusma-academy/.deployed_sha
-            RESTORED_SHA=\$(cat /opt/plusma-academy/.deployed_sha)
+            echo \"$PREV_SHA\" > \"\$HOME/.deployed_sha\"
+            RESTORED_SHA=\$(cat \"\$HOME/.deployed_sha\")
             [ \"\$RESTORED_SHA\" = \"$PREV_SHA\" ]
             echo \"Rollback succeeded: health=OK restored_sha=\$RESTORED_SHA\"
           "
