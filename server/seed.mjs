@@ -1,42 +1,53 @@
+import crypto from 'node:crypto';
 import { hashPassword } from './auth.mjs';
 
 export function createInitialDb() {
   const isProd = process.env.NODE_ENV === 'production';
-  const adminPass = process.env.ACADEMY_ADMIN_PASSWORD || (isProd ? '' : 'PlusmaAdmin@1405');
-  const instPass = process.env.ACADEMY_INSTRUCTOR_PASSWORD || (isProd ? '' : 'PlusmaInst@1405');
-  const stdPass = process.env.ACADEMY_STUDENT_PASSWORD || (isProd ? '' : 'PlusmaStd@1405');
+  const allowDemoSeed = !isProd && (process.env.ACADEMY_ALLOW_DEMO_SEED === '1' || process.env.NODE_ENV === 'test');
+  const envAdminPass = process.env.ACADEMY_ADMIN_PASSWORD || '';
+  const envInstPass = process.env.ACADEMY_INSTRUCTOR_PASSWORD || '';
+  const envStdPass = process.env.ACADEMY_STUDENT_PASSWORD || '';
 
-  const db = {
-    users: [
-      {
-        id: 'u-admin',
-        name: 'مدیر پلاسما آکادمی',
-        email: 'admin@plusmaacademy.ir',
-        role: 'admin',
-        passwordHash: hashPassword(adminPass),
-      },
-      {
-        id: 'u-amir',
-        name: 'امیر (مدیر کل)',
-        email: 'Amir',
-        role: 'admin',
-        passwordHash: hashPassword(process.env.ACADEMY_AMIR_PASSWORD || 'AmirH8446'),
-      },
+  const users = [];
+  if (envAdminPass) {
+    users.push({
+      id: 'u-admin',
+      name: 'مدیر پلاسما آکادمی',
+      email: 'admin@plusmaacademy.ir',
+      role: 'admin',
+      passwordHash: hashPassword(envAdminPass),
+    });
+  } else if (allowDemoSeed) {
+    users.push({
+      id: 'u-admin',
+      name: 'مدیر آزمایشی آکادمی',
+      email: 'admin@plusmaacademy.ir',
+      role: 'admin',
+      passwordHash: hashPassword(crypto.randomBytes(16).toString('hex')),
+    });
+  }
+
+  if (allowDemoSeed) {
+    users.push(
       {
         id: 'u-inst',
         name: 'استاد نمونه آکادمی',
         email: 'instructor@plusmaacademy.ir',
         role: 'instructor',
-        passwordHash: hashPassword(instPass),
+        passwordHash: hashPassword(envInstPass || crypto.randomBytes(16).toString('hex')),
       },
       {
         id: 'u-std',
         name: 'کارآموز نمونه آکادمی',
         email: 'student@plusmaacademy.ir',
         role: 'student',
-        passwordHash: hashPassword(stdPass),
-      },
-    ],
+        passwordHash: hashPassword(envStdPass || crypto.randomBytes(16).toString('hex')),
+      }
+    );
+  }
+
+  const db = {
+    users,
     courses: [
       {
         id: 'qc-building-pro',

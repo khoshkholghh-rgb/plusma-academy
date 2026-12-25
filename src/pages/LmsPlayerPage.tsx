@@ -28,6 +28,7 @@ export function LmsPlayerPage() {
     score: number;
     passed: boolean;
     certificate?: CertificateRecord | null;
+    certificateBlockedReason?: string | null;
   } | null>(null);
   const [qrUrl, setQrUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +43,7 @@ export function LmsPlayerPage() {
   const [videoSrc, setVideoSrc] = useState('');
   const [videoLoading, setVideoLoading] = useState(false);
   const [watchProgress, setWatchProgress] = useState<Record<string, number>>({});
+  const [resumePositions, setResumePositions] = useState<Record<string, number>>({});
   const [lessonError, setLessonError] = useState('');
   const [watermarkPos, setWatermarkPos] = useState<{ top: string; left: string }>({ top: '12%', left: '10%' });
 
@@ -61,7 +63,7 @@ export function LmsPlayerPage() {
       questions: QuizQuestion[];
       quizResult: { score: number; passed: boolean } | null;
       lessonVideoLessons: string[];
-      lessonWatchProgress?: Record<string, { watchedPercent: number }>;
+      lessonWatchProgress?: Record<string, { watchedPercent: number; lastPositionSec?: number }>;
     }>(`/api/lms/courses/${course.id}`)
       .then((res) => {
         setCompletedLessons(res.completedLessons || []);
@@ -69,10 +71,13 @@ export function LmsPlayerPage() {
         setLessonsWithVideo(new Set(res.lessonVideoLessons || []));
         if (res.lessonWatchProgress) {
           const map: Record<string, number> = {};
+          const posMap: Record<string, number> = {};
           Object.entries(res.lessonWatchProgress).forEach(([k, v]) => {
             map[k] = v?.watchedPercent || 0;
+            if (v?.lastPositionSec) posMap[k] = v.lastPositionSec;
           });
           setWatchProgress(map);
+          setResumePositions(posMap);
         }
         if (res.quizResult) setQuizResult(res.quizResult);
       })
@@ -173,15 +178,18 @@ export function LmsPlayerPage() {
   );
   const activeKey = allTopics.find((t) => t.title === activeLesson)?.key || '';
 
-  const reportWatchProgress = (key: string, pct: number) => {
+  const reportWatchProgress = (key: string, pct: number, currentTimeSec?: number) => {
     if (!key) return;
     const rounded = Math.max(0, Math.min(100, Math.round(pct)));
     const prev = watchProgress[key] || 0;
     if (rounded <= prev || (rounded < 80 && rounded - prev < 10 && rounded < 100)) return;
     setWatchProgress((p) => ({ ...p, [key]: Math.max(p[key] || 0, rounded) }));
+    if (currentTimeSec !== undefined) {
+      setResumePositions((p) => ({ ...p, [key]: Math.round(currentTimeSec) }));
+    }
     apiFetch<{ watchedPercent: number }>(`/api/lms/courses/${course.id}/lessons/${key}/watch`, {
       method: 'POST',
-      body: JSON.stringify({ watchedPercent: rounded }),
+      body: JSON.stringify({ watchedPercent: rounded, currentTime: currentTimeSec }),
     }).catch(() => {});
   };
 
@@ -211,6 +219,7 @@ export function LmsPlayerPage() {
         score: number;
         passed: boolean;
         certificate: CertificateRecord | null;
+        certificateBlockedReason?: string | null;
       }>(`/api/lms/courses/${course.id}/submit-quiz`, {
         method: 'POST',
         body: JSON.stringify({ answers, studentName }),
@@ -331,14 +340,21 @@ export function LmsPlayerPage() {
                   controlsList="nodownload"
                   disablePictureInPicture
                   onContextMenu={(e) => e.preventDefault()}
+                  onLoadedMetadata={(e) => {
+                    const el = e.currentTarget;
+                    const saved = activeKey ? resumePositions[activeKey] || 0 : 0;
+                    if (saved > 5 && el.duration > 0 && saved < el.duration - 5) {
+                      el.currentTime = saved;
+                    }
+                  }}
                   onTimeUpdate={(e) => {
                     const el = e.currentTarget;
                     if (el.duration > 0 && activeKey) {
-                      reportWatchProgress(activeKey, (el.currentTime / el.duration) * 100);
+                      reportWatchProgress(activeKey, (el.currentTime / el.duration) * 100, el.currentTime);
                     }
                   }}
                   onEnded={() => {
-                    if (activeKey) reportWatchProgress(activeKey, 100);
+                    if (activeKey) reportWatchProgress(activeKey, 100, 0);
                   }}
                   className="w-full max-h-[480px]"
                 />
@@ -420,6 +436,11 @@ export function LmsPlayerPage() {
             {quizResult && !quizResult.passed && (
               <div className="p-4 rounded-xl bg-[var(--error)]/10 border border-[var(--error)]/30 text-xs font-bold text-[var(--error)]">
                 نمره شما: {quizResult.score}٪ — برای دریافت گواهینامه حداقل ۶۶٪ نیاز است. درس ها را مرور و مجددا تلاش کنید.
+              </div>
+            )}
+            {quizResult?.passed && !quizResult.certificate && quizResult.certificateBlockedReason && (
+              <div className="p-4 rounded-xl bg-[var(--primary)]/10 border border-[var(--primary)]/30 text-xs font-bold text-[var(--primary)]">
+                نمره آزمون شما: {quizResult.score}٪ (قبول) — {quizResult.certificateBlockedReason}
               </div>
             )}
           </div>

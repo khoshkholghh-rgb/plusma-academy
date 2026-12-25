@@ -74,8 +74,11 @@ test('integration: readiness, payment sandbox, LMS gating, ATS consent, versioni
   const http = await import('node:http');
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plusma-academy-test-'));
+  const testAdminPass = `TestAdmin#${Date.now()}`;
   process.env.ACADEMY_DATA_DIR = tmpDir;
   process.env.ACADEMY_NO_LISTEN = '1';
+  process.env.ACADEMY_ALLOW_DEMO_SEED = '1';
+  process.env.ACADEMY_ADMIN_PASSWORD = testAdminPass;
 
   const { app, evaluateCourseReadiness } = await import('./server.mjs');
   const server = http.createServer(app);
@@ -143,7 +146,7 @@ test('integration: readiness, payment sandbox, LMS gating, ATS consent, versioni
 
   const adminLogin = await api('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'Amir', password: 'AmirH8446' }),
+    body: JSON.stringify({ email: 'admin@plusmaacademy.ir', password: testAdminPass }),
   });
   assert.equal(adminLogin.status, 200);
   const adminToken = adminLogin.data.token;
@@ -236,7 +239,68 @@ test('integration: readiness, payment sandbox, LMS gating, ATS consent, versioni
   assert.equal(verApprove.status, 200);
   assert.equal(verApprove.data.course.version, '1.1.0');
 
-  // 7. Corporate inquiry trackingCode
+  const verList = await api('/api/courses/qc-building-pro/versions');
+  assert.equal(verList.status, 200);
+  assert.equal(verList.data.currentVersion, '1.1.0');
+  const v1 = verList.data.versions.find((v) => v.version === '1.0.0');
+  assert.ok(v1, 'previous version 1.0.0 should remain in history');
+
+  const rollbackRes = await api(`/api/admin/courses/qc-building-pro/versions/${v1.versionId}/rollback`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(rollbackRes.status, 200);
+  assert.equal(rollbackRes.data.course.version, '1.0.0');
+
+  // 7. Package checkout with coupon + Refund revokes LMS access & reverses earnings
+  const couponRes = await api('/api/coupons', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ code: 'TEST20', percent: 20 }),
+  });
+  assert.equal(couponRes.status, 201);
+
+  const pkgCheckout = await api('/api/payments/checkout', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${studentToken}` },
+    body: JSON.stringify({
+      fullName: 'کاربر تست',
+      phone: '09123456789',
+      packageId: 'pkg-technical-office',
+      couponCode: 'TEST20',
+    }),
+  });
+  assert.equal(pkgCheckout.status, 201);
+  const pkgOrder = pkgCheckout.data.order;
+  const pkgVerify = await api('/api/payments/verify', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${studentToken}` },
+    body: JSON.stringify({ orderId: pkgOrder.id, authority: pkgOrder.authority, orderToken: pkgOrder.orderToken }),
+  });
+  assert.equal(pkgVerify.status, 200);
+
+  // Refund the first single-course order -> LMS access revoked
+  const refundReq = await api(`/api/me/orders/${orderId}/refund-request`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${studentToken}` },
+    body: JSON.stringify({ reason: 'تست بازگشت وجه' }),
+  });
+  assert.equal(refundReq.status, 201);
+  const refundId = refundReq.data.refundRequest.id;
+
+  const refundApprove = await api(`/api/admin/refund-requests/${refundId}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ status: 'بازگشت داده شده', adminNote: 'تایید آزمایشی' }),
+  });
+  assert.equal(refundApprove.status, 200);
+
+  const lmsAfterRefund = await api('/api/lms/courses/qc-building-pro', {
+    headers: { Authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(lmsAfterRefund.status, 403);
+
+  // 8. Corporate inquiry trackingCode
   const corpRes = await api('/api/corporate/inquiries', {
     method: 'POST',
     body: JSON.stringify({ company: 'پلاسما تست', contactName: 'علی', phone: '09123456789' }),
@@ -244,11 +308,23 @@ test('integration: readiness, payment sandbox, LMS gating, ATS consent, versioni
   assert.equal(corpRes.status, 201);
   assert.ok(corpRes.data.inquiry.trackingCode.startsWith('CORP-'));
 
-  // 8. Dynamic sitemap
+  // 9. Dynamic sitemap
   const sitemapRes = await api('/api/sitemap.xml');
   assert.equal(sitemapRes.status, 200);
   assert.ok(sitemapRes.data.includes('/courses/qc-building-pro'));
   assert.ok(sitemapRes.data.includes('/packages/pkg-technical-office'));
   assert.equal(sitemapRes.data.includes('/dashboard'), false);
+
+  // 10. Production seed must NOT create hardcoded or empty-password users
+  const prevEnv = process.env.NODE_ENV;
+  const prevAdminPass = process.env.ACADEMY_ADMIN_PASSWORD;
+  process.env.NODE_ENV = 'production';
+  delete process.env.ACADEMY_ADMIN_PASSWORD;
+  const { createInitialDb } = await import('./seed.mjs');
+  const prodDb = createInitialDb();
+  assert.equal(prodDb.users.length, 0);
+  process.env.NODE_ENV = prevEnv;
+  if (prevAdminPass !== undefined) process.env.ACADEMY_ADMIN_PASSWORD = prevAdminPass;
 });
+
 

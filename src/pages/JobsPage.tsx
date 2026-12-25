@@ -87,7 +87,7 @@ export function JobsPage() {
   });
 
   const calcMatch = (reqSkills: string[]): number | null => {
-    if (!reqSkills.length || !resumeData.skills.length) return null;
+    if (!user || !reqSkills.length || !resumeData.skills.length) return null;
     const userSet = new Set(resumeData.skills.map((s) => s.toLowerCase()));
     const matched = reqSkills.filter((s) =>
       Array.from(userSet).some((u) => s.toLowerCase().includes(u) || u.includes(s.toLowerCase()))

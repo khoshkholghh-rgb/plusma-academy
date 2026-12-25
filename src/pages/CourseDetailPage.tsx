@@ -59,20 +59,31 @@ export function CourseDetailPage() {
         <div className="lg:col-span-7 p-8 sm:p-10 space-y-5">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="px-3 py-1 rounded-lg bg-[var(--primary)] text-white font-bold">{course.deptLabel}</span>
-            <span className="px-3 py-1 rounded-lg bg-white/10 text-slate-200">{course.format}</span>
+            <span className="px-3 py-1 rounded-lg bg-white/10 text-slate-200">
+              {course.format === 'دوره ضبط‌شده' || course.format === 'آفلاین ویدئویی'
+                ? 'دوره ضبط‌شده با پخش برخط'
+                : course.format}
+            </span>
             <span className="px-3 py-1 rounded-lg bg-white/10 text-slate-200">سطح: {course.level}</span>
+            <span className="px-3 py-1 rounded-lg bg-white/10 text-slate-200 font-mono">
+              نسخه {course.version || '1.0.0'}
+            </span>
             {(course.isPresale || course.readiness?.isPresale) && (
               <span className="px-3 py-1 rounded-lg bg-amber-500/90 text-slate-950 font-extrabold">
-                پیش‌فروش
+                {course.readiness?.partialUpload
+                  ? `در حال تکمیل (${course.readiness.videoCoveragePct ?? 0}٪ آماده)`
+                  : 'پیش‌فروش'}
               </span>
             )}
           </div>
 
-          <h1 className="text-2xl sm:text-4xl font-extrabold leading-snug">{course.title}</h1>
-          <p className="text-slate-300 text-sm sm:text-base leading-relaxed">{course.desc}</p>
+          <h1 className="text-[length:var(--pm-text-page)] font-extrabold leading-[var(--pm-lh-page)]">{course.title}</h1>
+          <p className="text-slate-300 text-[length:var(--pm-text-lead)] leading-[var(--pm-lh-lead)]">{course.desc}</p>
           {(course.isPresale || course.readiness?.isPresale) && (
             <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-200">
-              این دوره در وضعیت <strong>پیش‌فروش</strong> قرار دارد و محتوای ویدیویی آن طبق برنامه زمانی سرفصل‌ها تکمیل و منتشر می‌شود.
+              {course.readiness?.partialUpload
+                ? `این دوره در حال تکمیل تدریجی است (${course.readiness.uploadedVideosCount} از ${course.readiness.totalTopics} درس منتشر شده) و باقی سرفصل‌ها طبق برنامه منتشر می‌شوند.`
+                : 'این دوره در وضعیت پیش‌فروش قرار دارد و محتوای ویدئویی آن طبق برنامه زمانی سرفصل‌ها تکمیل و منتشر می‌شود.'}
             </div>
           )}
 

@@ -3,12 +3,18 @@ name: academy-deploy
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      dry_run:
-        description: "فقط ساخت و پیش‌نمایش تغییرها، بدون انتشار"
+      deploy_to_production:
+        description: "انتشار کنترل‌شده روی سرور Production (فقط پس از تایید نهایی)"
         type: boolean
         default: false
+      target_ref:
+        description: "شاخه یا SHA دقیق مقصد برای استقرار (خالی = شاخه فعلی)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -18,11 +24,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  ci:
+    name: CI (TypeScript, Lint, Build & Backend Tests)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.target_ref || github.ref }}
 
       - uses: actions/setup-node@v5
         with:
@@ -32,14 +41,38 @@ jobs:
       - name: نصب وابستگی‌های فرانت‌اند
         run: npm ci
 
-      - name: بررسی تایپ و ساخت نسخه تولید
-        run: npx tsc --noEmit && npm run build
+      - name: بررسی TypeScript، Lint و ساخت نسخه تولید
+        run: npx tsc --noEmit && npm run lint && npm run build
 
       - name: آزمون‌های سرویس بک‌اند
         working-directory: server
         run: npm ci && npm test
 
-      - name: آماده‌سازی اتصال به سرور
+      - name: آپلود آرتیفکت ساخت برای استقرار کنترل‌شده
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_to_production
+        uses: actions/upload-artifact@v4
+        with:
+          name: academy-dist
+          path: dist/
+          retention-days: 3
+
+  deploy:
+    name: Controlled Production Deploy (workflow_dispatch only)
+    needs: ci
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_to_production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.target_ref || github.ref }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: academy-dist
+          path: dist/
+
+      - name: آماده‌سازی اتصال SSH به سرور
         id: ssh
         env:
           KEY: ${{ secrets.ACADEMY_DEPLOY_KEY }}
@@ -47,43 +80,73 @@ jobs:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           if [ -z "$KEY" ] || [ -z "$KNOWN" ] || [ -z "$HOST" ]; then
-            echo "::warning::کلیدهای انتشار تنظیم نشده؛ سایت ساخته شد ولی روی سرور منتشر نشد."
-            echo "ready=0" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "::error::کلیدهای استقرار (ACADEMY_DEPLOY_KEY/KNOWN_HOSTS/HOST) تنظیم نشده‌اند."
+            exit 1
           fi
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/academy_deploy && chmod 600 ~/.ssh/academy_deploy
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
-          echo "ready=1" >> "$GITHUB_OUTPUT"
 
-      - name: انتشار فرانت‌اند و کد بک‌اند روی سرور
-        if: steps.ssh.outputs.ready == '1' && !inputs.dry_run
+      - name: بررسی آمادگی سرور، ثبت SHA قبلی و تهیه پشتیبان معتبر
+        env:
+          HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+        run: |
+          E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          NEW_SHA=$(git rev-parse HEAD)
+          echo "TARGET_SHA=$NEW_SHA"
+          $E "plusma-academy@$HOST" "
+            set -e
+            mkdir -p /opt/plusma-academy/backups
+            PREV_SHA=\$(cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo 'unknown')
+            echo \"PREV_SHA=\$PREV_SHA\"
+            TS=\$(date +%Y%m%d-%H%M%S)
+            tar -czf \"/opt/plusma-academy/backups/backup-\$TS.tar.gz\" \
+              -C /opt/plusma-academy dist server data 2>/dev/null || true
+            ln -sfn \"/opt/plusma-academy/backups/backup-\$TS.tar.gz\" /opt/plusma-academy/backups/latest.tar.gz
+            curl -sf http://127.0.0.1:4100/api/health >/dev/null || echo 'pre-deploy health check warning'
+          "
+
+      - name: انتشار کنترل‌شده بدون حذف data و uploads
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
           rsync -rlptc --chmod=D755,F644 --delete --delay-updates -e "$E" dist/ "plusma-academy@$HOST:/opt/plusma-academy/dist/"
-          rsync -rlptc --chmod=D755,F644 --exclude 'node_modules' --exclude 'data' -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
-          echo "منتشر شد: $(git rev-parse --short HEAD)"
+          rsync -rlptc --chmod=D755,F644 --exclude 'node_modules' --exclude 'data' --exclude 'uploads' -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
 
-      - name: نصب وابستگی‌های بک‌اند، ری‌استارت سرویس و بررسی سلامت
-        if: steps.ssh.outputs.ready == '1' && !inputs.dry_run
+      - name: ری‌استارت سرویس، Health Check، Smoke Test و Rollback خودکار در صورت خطا
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          $E "plusma-academy@$HOST" '
+          NEW_SHA=$(git rev-parse HEAD)
+          $E "plusma-academy@$HOST" "
             set -e
+            rollback() {
+              echo 'Deployment check failed! Rolling back to previous backup...' >&2
+              if [ -f /opt/plusma-academy/backups/latest.tar.gz ]; then
+                tar -xzf /opt/plusma-academy/backups/latest.tar.gz -C /opt/plusma-academy
+                cd /opt/plusma-academy/server
+                npm ci --omit=dev --no-audit --no-fund
+                sudo -n systemctl restart plusma-academy-api
+              fi
+              exit 1
+            }
             cd /opt/plusma-academy/server
             npm ci --omit=dev --no-audit --no-fund
             sudo -n systemctl restart plusma-academy-api
-            for i in $(seq 1 10); do
+            OK=0
+            for i in \$(seq 1 10); do
               sleep 2
               if curl -sf http://127.0.0.1:4100/api/health >/dev/null; then
-                echo "health check OK after restart"
-                exit 0
+                OK=1
+                break
               fi
             done
-            echo "health check FAILED after restart" >&2
-            exit 1
-          '
+            [ \"\$OK\" -eq 1 ] || rollback
+            curl -sf http://127.0.0.1:4100/api/bootstrap >/dev/null || rollback
+            curl -sf http://127.0.0.1:4100/api/sitemap.xml | grep -q '<urlset' || rollback
+            curl -sfI https://academy.plusmaco.ir/ >/dev/null || rollback
+            echo \"$NEW_SHA\" > /opt/plusma-academy/.deployed_sha
+            echo \"Deployed SHA: $NEW_SHA\"
+          "

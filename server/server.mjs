@@ -1176,17 +1176,7 @@ app.get('/api/admin/courses/pending-review', requireRole('admin'), (_req, res) =
   res.json({ courses: pending });
 });
 
-// Admin Users Management (Amir / multi-admin CRUD)
-if (!db.users.some((u) => u.email.toLowerCase() === 'amir')) {
-  db.users.push({
-    id: 'u-amir',
-    name: 'امیر (مدیر کل)',
-    email: 'Amir',
-    role: 'admin',
-    passwordHash: hashPassword(process.env.ACADEMY_AMIR_PASSWORD || 'AmirH8446'),
-  });
-  saveDb();
-}
+// Admin Users Management (multi-admin CRUD; no auto-created hardcoded admin)
 
 app.get('/api/admin/users', requireRole('admin'), (_req, res) => {
   const admins = db.users
@@ -2513,13 +2503,18 @@ app.post('/api/lms/courses/:id/lessons/:lessonKey/watch', requireAuth, (req, res
 
   const prev = db.lessonWatchProgress[userKey][course.id][lessonKey]?.watchedPercent || 0;
   const nextPct = Math.max(prev, pct);
+  const lastPositionSec =
+    currentTime !== undefined && Number.isFinite(Number(currentTime))
+      ? Math.max(0, Math.round(Number(currentTime)))
+      : db.lessonWatchProgress[userKey][course.id][lessonKey]?.lastPositionSec || 0;
   db.lessonWatchProgress[userKey][course.id][lessonKey] = {
     watchedPercent: nextPct,
+    lastPositionSec,
     updatedAt: new Date().toISOString(),
   };
   saveDb();
 
-  res.json({ lessonKey, watchedPercent: nextPct });
+  res.json({ lessonKey, watchedPercent: nextPct, lastPositionSec });
 });
 
 app.post('/api/lms/courses/:id/complete-lesson', requireAuth, (req, res) => {

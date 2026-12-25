@@ -93,7 +93,7 @@ export function CoursesPage() {
               className="w-full px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs font-semibold"
             >
               <option value="all">همه نوع ها (برخط، ضبط‌شده، حضوری)</option>
-              <option value="دوره ضبط‌شده">دوره‌های ضبط‌شده (تماشا در پنل آنلاین)</option>
+              <option value="دوره ضبط‌شده">دوره ضبط‌شده با پخش برخط</option>
               <option value="برخط">دوره های برخط (آنلاین)</option>
               <option value="حضوری">دوره های حضوری (اصفهان)</option>
             </select>
