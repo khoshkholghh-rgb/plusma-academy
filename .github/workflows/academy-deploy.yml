@@ -85,23 +85,22 @@ jobs:
       - name: بررسی فقط‌خواندنی مسیرهای واقعی سرویس، داده، آپلود و عدم افشای وب
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+          BACKUP_ROOT: ${{ vars.ACADEMY_BACKUP_DIR || '/var/backups/plusma-academy' }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          $E "plusma-academy@$HOST" '
+          $E "plusma-academy@$HOST" "
             set -eu
-            echo "=== web-root check (must NOT contain backups or .deployed_sha) ==="
-            ls -la /opt/plusma-academy/dist | grep -E "backups|deployed_sha|\.env" || echo "CLEAN: no backups/.deployed_sha/.env in dist"
-            echo "=== external web exposure check ==="
-            curl -s -o /dev/null -w "GET /backups/ -> %{http_code}\n" https://academy.plusmaco.ir/backups/
-            curl -s -o /dev/null -w "GET /.deployed_sha -> %{http_code}\n" https://academy.plusmaco.ir/.deployed_sha
-            curl -s -o /dev/null -w "GET /backups/code-run-51820103613-1.tar.gz -> %{http_code}\n" https://academy.plusmaco.ir/backups/code-run-51820103613-1.tar.gz
-            echo "=== pg_dump & candidate backup parents ==="
-            which pg_dump pg_restore 2>/dev/null || echo "pg_dump not found"
-            ls -ld /var/backups /opt /var/lib 2>/dev/null || true
-            sudo -n -l 2>/dev/null || echo "no sudo -n list"
-            echo "=== health ==="
+            echo '=== web-root check (must NOT contain backups or .deployed_sha) ==='
+            ls -la /opt/plusma-academy/dist | grep -E 'backups|deployed_sha|\.env' || echo 'CLEAN: no backups/.deployed_sha/.env in dist'
+            echo '=== dedicated backup root check ==='
+            ls -ld \"$BACKUP_ROOT\" 2>/dev/null || echo \"MISSING: $BACKUP_ROOT (run: sudo install -d -m 700 -o plusma-academy -g plusma-academy $BACKUP_ROOT)\"
+            echo '=== external web exposure check ==='
+            curl -s -o /dev/null -w 'GET /backups/ -> %{http_code}\n' https://academy.plusmaco.ir/backups/
+            curl -s -o /dev/null -w 'GET /.deployed_sha -> %{http_code}\n' https://academy.plusmaco.ir/.deployed_sha
+            echo '=== pg_dump & health ==='
+            which pg_dump pg_restore 2>/dev/null || echo 'pg_dump not found'
             curl -sf http://127.0.0.1:4100/api/health
-          '
+          "
 
   deploy:
     name: Controlled Production Deploy (workflow_dispatch only)
@@ -143,19 +142,30 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/academy_deploy && chmod 600 ~/.ssh/academy_deploy
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
 
-      - name: Preflight، کشف پویا و تهیه پشتیبان محرمانه و معتبر همین Run
+      - name: Preflight، اعتبارسنجی مسیر اختصاصی بکاپ و تهیه پشتیبان محرمانه (کد + PostgreSQL)
         id: backup
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
+          BACKUP_ROOT: ${{ vars.ACADEMY_BACKUP_DIR || '/var/backups/plusma-academy' }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
-          RUN_CODE_BAK="\$HOME/backups/code-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
-          RUN_DATA_BAK="\$HOME/backups/data-run-${{ github.run_id }}-${{ github.run_attempt }}.tar.gz"
+          RUN_TAG="run-${{ github.run_id }}-${{ github.run_attempt }}"
           OUT=$($E "plusma-academy@$HOST" "
             set -eu
-            install -d -m 700 \"\$HOME/backups\"
-            chmod 700 \"\$HOME/backups\"
-            PREV_SHA=\$(cat \"\$HOME/.deployed_sha\" 2>/dev/null || echo 'unknown')
+            umask 077
+            REAL_DIST=\$(realpath /opt/plusma-academy/dist)
+            REAL_SERVER=\$(realpath /opt/plusma-academy/server)
+            REAL_BAK=\$(realpath -m \"$BACKUP_ROOT\")
+            case \"\$REAL_BAK\" in
+              \"\$REAL_DIST\"*|\"\$REAL_SERVER\"*)
+                echo \"ERROR: BACKUP_ROOT (\$REAL_BAK) must be outside dist/server\" >&2
+                exit 1
+                ;;
+            esac
+            install -d -m 700 \"\$REAL_BAK\" \"\$REAL_BAK/code\" \"\$REAL_BAK/pg\" \"\$REAL_BAK/data\"
+            chmod 700 \"\$REAL_BAK\" \"\$REAL_BAK/code\" \"\$REAL_BAK/pg\" \"\$REAL_BAK/data\"
+            test -w \"\$REAL_BAK\"
+            PREV_SHA=\$(cat \"\$REAL_BAK/.deployed_sha\" 2>/dev/null || echo 'unknown')
             curl -sf http://127.0.0.1:4100/api/health >/dev/null
             SVC_ENV=\$(systemctl show plusma-academy-api --property=Environment,EnvironmentFiles,WorkingDirectory --no-pager 2>/dev/null || true)
             DATA_DIR=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^ACADEMY_DATA_DIR=//p' | head -n1)
@@ -175,35 +185,54 @@ jobs:
                   ;;
               esac
             done
-            INCLUDE_PATHS=''
-            for p in dist server; do
-              [ -e \"/opt/plusma-academy/\$p\" ] && INCLUDE_PATHS=\"\$INCLUDE_PATHS \$p\"
-            done
-            [ -n \"\$INCLUDE_PATHS\" ]
-            tar -czf \"$RUN_CODE_BAK\" \$TAR_EXCLUDES -C /opt/plusma-academy \$INCLUDE_PATHS
-            chmod 600 \"$RUN_CODE_BAK\"
-            test -s \"$RUN_CODE_BAK\"
-            tar -tzf \"$RUN_CODE_BAK\" >/dev/null
+            RUN_CODE_BAK=\"\$REAL_BAK/code/code-$RUN_TAG.tar.gz\"
+            tar -czf \"\$RUN_CODE_BAK\" \$TAR_EXCLUDES -C /opt/plusma-academy dist server
+            chmod 600 \"\$RUN_CODE_BAK\"
+            test -s \"\$RUN_CODE_BAK\"
+            tar -tzf \"\$RUN_CODE_BAK\" >/dev/null
+
+            DB_URL=\$(printf '%s\n' \"\$SVC_ENV\" | tr ' ' '\n' | sed -n 's/^DATABASE_URL=//p' | head -n1)
+            if [ -z \"\$DB_URL\" ] && [ -r \"\$REAL_BAK/.pg.env\" ]; then
+              DB_URL=\$(sed -n 's/^DATABASE_URL=//p' \"\$REAL_BAK/.pg.env\" | head -n1)
+            fi
+            if [ -n \"\$DB_URL\" ] && command -v pg_dump >/dev/null 2>&1; then
+              RUN_PG_BAK=\"\$REAL_BAK/pg/pg-$RUN_TAG.dump\"
+              pg_dump -Fc --no-owner --no-acl \"\$DB_URL\" -f \"\$RUN_PG_BAK\"
+              chmod 600 \"\$RUN_PG_BAK\"
+              test -s \"\$RUN_PG_BAK\"
+              pg_restore --list \"\$RUN_PG_BAK\" >/dev/null
+            fi
+
             DATA_ARGS=''
             for dp in /opt/plusma-academy/data /opt/plusma-academy/uploads /opt/plusma-academy/server/data /opt/plusma-academy/server/uploads \"\$DATA_DIR\" \"\$UPLOADS_DIR\" \$ENV_FILES; do
               [ -n \"\$dp\" ] && [ -r \"\$dp\" ] && DATA_ARGS=\"\$DATA_ARGS \$dp\"
             done
             if [ -n \"\$DATA_ARGS\" ]; then
-              tar -czf \"$RUN_DATA_BAK\" \$DATA_ARGS
-              chmod 600 \"$RUN_DATA_BAK\"
-              test -s \"$RUN_DATA_BAK\"
-              tar -tzf \"$RUN_DATA_BAK\" >/dev/null
+              RUN_DATA_BAK=\"\$REAL_BAK/data/data-$RUN_TAG.tar.gz\"
+              tar -czf \"\$RUN_DATA_BAK\" \$DATA_ARGS
+              chmod 600 \"\$RUN_DATA_BAK\"
+              test -s \"\$RUN_DATA_BAK\"
+              tar -tzf \"\$RUN_DATA_BAK\" >/dev/null
             fi
+
+            # Retention: keep newest 14 backups per category (never deleting current run)
+            ls -1t \"\$REAL_BAK/code\"/code-*.tar.gz 2>/dev/null | tail -n +15 | xargs -r rm -f --
+            ls -1t \"\$REAL_BAK/pg\"/pg-*.dump 2>/dev/null | tail -n +15 | xargs -r rm -f --
+            ls -1t \"\$REAL_BAK/data\"/data-*.tar.gz 2>/dev/null | tail -n +15 | xargs -r rm -f --
+
             echo \"PREV_SHA=\$PREV_SHA\"
             echo \"PROTECTED_NAMES=\$PROTECTED_NAMES\"
-            echo \"BAK_PATH=\$(eval echo \"$RUN_CODE_BAK\")\"
+            echo \"BAK_PATH=\$RUN_CODE_BAK\"
+            echo \"SHA_FILE=\$REAL_BAK/.deployed_sha\"
           ")
           PREV_SHA=$(printf '%s\n' "$OUT" | sed -n 's/^PREV_SHA=//p' | tail -n1)
           PROTECTED_NAMES=$(printf '%s\n' "$OUT" | sed -n 's/^PROTECTED_NAMES=//p' | tail -n1)
           BAK_PATH=$(printf '%s\n' "$OUT" | sed -n 's/^BAK_PATH=//p' | tail -n1)
+          SHA_FILE=$(printf '%s\n' "$OUT" | sed -n 's/^SHA_FILE=//p' | tail -n1)
           echo "prev_sha=${PREV_SHA:-unknown}" >> "$GITHUB_OUTPUT"
           echo "protected_names=${PROTECTED_NAMES:-node_modules data uploads .env*}" >> "$GITHUB_OUTPUT"
           echo "backup_file=$BAK_PATH" >> "$GITHUB_OUTPUT"
+          echo "sha_file=$SHA_FILE" >> "$GITHUB_OUTPUT"
           echo "backup_ready=1" >> "$GITHUB_OUTPUT"
           echo "Verified confidential run-specific backup: $BAK_PATH (prev_sha=${PREV_SHA:-unknown})"
 
@@ -214,6 +243,7 @@ jobs:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
           TARGET_SHA: ${{ needs.ci.outputs.tested_sha }}
           PROTECTED_NAMES: ${{ steps.backup.outputs.protected_names }}
+          SHA_FILE: ${{ steps.backup.outputs.sha_file }}
         run: |
           echo "changes_started=1" >> "$GITHUB_OUTPUT"
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
@@ -225,6 +255,7 @@ jobs:
           rsync -rlptc --chmod=D755,F644 $RSYNC_EXCLUDES -e "$E" server/ "plusma-academy@$HOST:/opt/plusma-academy/server/"
           $E "plusma-academy@$HOST" "
             set -eu
+            umask 077
             cd /opt/plusma-academy/server
             npm ci --omit=dev --no-audit --no-fund
             sudo -n systemctl restart plusma-academy-api
@@ -240,7 +271,8 @@ jobs:
             curl -sf http://127.0.0.1:4100/api/bootstrap >/dev/null
             curl -sf http://127.0.0.1:4100/api/sitemap.xml | grep -q '<urlset'
             curl -sfI https://academy.plusmaco.ir/ >/dev/null
-            echo \"$TARGET_SHA\" > \"\$HOME/.deployed_sha\"
+            echo \"$TARGET_SHA\" > \"$SHA_FILE\"
+            chmod 600 \"$SHA_FILE\"
             echo \"Deployed SHA: $TARGET_SHA\"
           "
 
@@ -251,6 +283,7 @@ jobs:
           RUN_CODE_BAK: ${{ steps.backup.outputs.backup_file }}
           PREV_SHA: ${{ steps.backup.outputs.prev_sha }}
           PROTECTED_NAMES: ${{ steps.backup.outputs.protected_names }}
+          SHA_FILE: ${{ steps.backup.outputs.sha_file }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
           FIND_EXCLUDES="! -name 'server'"
@@ -259,6 +292,7 @@ jobs:
           done
           $E "plusma-academy@$HOST" "
             set -eu
+            umask 077
             test -s \"$RUN_CODE_BAK\"
             tar -tzf \"$RUN_CODE_BAK\" >/dev/null
             rm -rf /opt/plusma-academy/dist/*
@@ -276,8 +310,9 @@ jobs:
               fi
             done
             [ \"\$OK\" -eq 1 ]
-            echo \"$PREV_SHA\" > \"\$HOME/.deployed_sha\"
-            RESTORED_SHA=\$(cat \"\$HOME/.deployed_sha\")
+            echo \"$PREV_SHA\" > \"$SHA_FILE\"
+            chmod 600 \"$SHA_FILE\"
+            RESTORED_SHA=\$(cat \"$SHA_FILE\")
             [ \"\$RESTORED_SHA\" = \"$PREV_SHA\" ]
             echo \"Rollback succeeded: health=OK restored_sha=\$RESTORED_SHA\"
           "
