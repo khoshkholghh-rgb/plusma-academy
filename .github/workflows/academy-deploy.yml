@@ -82,22 +82,24 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/academy_deploy && chmod 600 ~/.ssh/academy_deploy
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
 
-      - name: بررسی فقط‌خواندنی مسیرهای واقعی سرویس، داده و آپلود (بدون چاپ Secret)
+      - name: بررسی فقط‌خواندنی مسیرهای واقعی سرویس، داده، آپلود و عدم افشای وب
         env:
           HOST: ${{ secrets.ACADEMY_DEPLOY_HOST }}
         run: |
           E="ssh -i $HOME/.ssh/academy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
           $E "plusma-academy@$HOST" '
             set -eu
-            echo "=== /opt/plusma-academy ==="
-            ls -ld /opt/plusma-academy /opt/plusma-academy/* 2>/dev/null || true
-            echo "=== /opt/plusma-academy/server ==="
-            ls -ld /opt/plusma-academy/server/* 2>/dev/null || true
-            echo "=== systemd service metadata (paths only, no secret values) ==="
-            systemctl show plusma-academy-api --property=WorkingDirectory,EnvironmentFiles --no-pager 2>/dev/null || true
-            systemctl show plusma-academy-api --property=Environment --no-pager 2>/dev/null | tr " " "\n" | grep -E "^(Environment=)?(ACADEMY_DATA_DIR|ACADEMY_UPLOADS_DIR|PORT|HOST|NODE_ENV)=" || true
-            echo "=== deployed_sha & health ==="
-            cat /opt/plusma-academy/.deployed_sha 2>/dev/null || echo "no .deployed_sha"
+            echo "=== web-root check (must NOT contain backups or .deployed_sha) ==="
+            ls -la /opt/plusma-academy/dist | grep -E "backups|deployed_sha|\.env" || echo "CLEAN: no backups/.deployed_sha/.env in dist"
+            echo "=== external web exposure check ==="
+            curl -s -o /dev/null -w "GET /backups/ -> %{http_code}\n" https://academy.plusmaco.ir/backups/
+            curl -s -o /dev/null -w "GET /.deployed_sha -> %{http_code}\n" https://academy.plusmaco.ir/.deployed_sha
+            curl -s -o /dev/null -w "GET /backups/code-run-51820103613-1.tar.gz -> %{http_code}\n" https://academy.plusmaco.ir/backups/code-run-51820103613-1.tar.gz
+            echo "=== pg_dump & candidate backup parents ==="
+            which pg_dump pg_restore 2>/dev/null || echo "pg_dump not found"
+            ls -ld /var/backups /opt /var/lib 2>/dev/null || true
+            sudo -n -l 2>/dev/null || echo "no sudo -n list"
+            echo "=== health ==="
             curl -sf http://127.0.0.1:4100/api/health
           '
 
