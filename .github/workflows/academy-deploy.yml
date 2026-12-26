@@ -59,7 +59,7 @@ jobs:
         run: npm ci && npm test
 
       - name: آپلود آرتیفکت ساخت برای استقرار کنترل‌شده
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy_to_production
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_to_production)
         uses: actions/upload-artifact@v4
         with:
           name: academy-dist
@@ -103,9 +103,9 @@ jobs:
           "
 
   deploy:
-    name: Controlled Production Deploy (workflow_dispatch only)
+    name: Production Deploy (main push or approved manual dispatch)
     needs: ci
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy_to_production && needs.ci.result == 'success'
+    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_to_production)) && needs.ci.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
