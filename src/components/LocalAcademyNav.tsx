@@ -48,7 +48,8 @@ const NAV_CATEGORIES = [
     label: 'بازار کار و سازمان',
     items: [
       { to: '/copilot', label: 'دستیار مسیر شغلی' },
-      { to: '/career/resume', label: 'رزومه ساز استاندارد' },
+      { to: '/career/resume', label: 'رزومه‌ساز (صوتی و دستی)' },
+      { to: '/career/portfolio', label: 'پورتفولیو‌ساز' },
       { to: '/jobs', label: 'فرصت‌های شغلی' },
       { to: '/employers', label: 'پنل کارفرمایان' },
       { to: '/corporate', label: 'آموزش سازمانی' },
@@ -71,6 +72,8 @@ const DOCK_LINKS = [
   { to: '/courses', label: 'دوره‌ها', icon: BookOpen },
   { to: '/paths', label: 'مسیر یادگیری', icon: Compass },
   { to: '/jobs', label: 'فرصت‌های شغلی', icon: Briefcase },
+  { to: '/career/resume', label: 'رزومه‌ساز', icon: FileText },
+  { to: '/career/portfolio', label: 'پورتفولیو‌ساز', icon: Layers },
   { to: '/media', label: 'پادکست و ویدئو', icon: Mic },
   { to: '/assessments', label: 'مرکز ارزیابی مهارت', icon: ClipboardList },
   { to: '/articles', label: 'مقالات', icon: FileText },

@@ -289,6 +289,8 @@ export const LOCAL_NAV_LINKS = [
   { id: 'home', label: 'خانه', to: '/' },
   { id: 'courses', label: 'دوره ها', to: '/courses' },
   { id: 'copilot', label: 'دستیار مسیر شغلی', to: '/copilot' },
+  { id: 'resume', label: 'رزومه‌ساز', to: '/career/resume' },
+  { id: 'portfolio', label: 'پورتفولیو‌ساز', to: '/career/portfolio' },
   { id: 'jobs', label: 'فرصت های شغلی', to: '/jobs' },
   { id: 'mentors', label: 'بازار منتورها', to: '/mentors' },
   { id: 'packages', label: 'بسته‌های آموزشی', to: '/packages' },
