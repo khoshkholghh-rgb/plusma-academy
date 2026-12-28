@@ -191,31 +191,31 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         ? JSON.parse(saved)
         : {
             fullName: '',
-            headline: 'کارشناس مهندسی و مالی ساخت',
-            city: 'اصفهان',
+            headline: '',
+            city: '',
             phone: '',
             email: '',
             summary: '',
             education: '',
             experience: '',
-            skills: ['Excel پیشرفته', 'کنترل هزینه', 'WBS'],
-            targetRole: 'کارشناس کنترل پروژه',
-            collaborationType: 'تمام وقت',
+            skills: [],
+            targetRole: '',
+            collaborationType: '',
             visibleToEmployers: false,
           };
     } catch {
       return {
         fullName: '',
         headline: '',
-        city: 'اصفهان',
+        city: '',
         phone: '',
         email: '',
         summary: '',
         education: '',
         experience: '',
-        skills: ['Excel پیشرفته'],
+        skills: [],
         targetRole: '',
-        collaborationType: 'تمام وقت',
+        collaborationType: '',
         visibleToEmployers: false,
       };
     }
