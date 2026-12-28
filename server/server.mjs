@@ -15,6 +15,7 @@ import {
   verifyToken,
 } from './auth.mjs';
 import { createDatabaseAdapter } from './db.mjs';
+import { installResumeAssistant } from './resume-assistant.mjs';
 import { getOtpConfig, sendOtpCode, verifyOtpCode } from './otp.mjs';
 import { createPaymentRequest, getPaymentConfig, verifyPaymentRequest } from './payment.mjs';
 
@@ -3480,6 +3481,8 @@ function getNearestRoleInfo(userId) {
 // from evidence already computed elsewhere (Skill Graph, Career Explorer,
 // Phase 10 recommendations, Assessment Center); nothing new is fabricated,
 // this route only assembles it into one coherent view.
+installResumeAssistant(app, requireAuth);
+
 app.get('/api/copilot/summary', requireAuth, (req, res) => {
   const derivedSkills = getDerivedSkills(req.user.id);
   const badges = getEarnedBadges(derivedSkills);

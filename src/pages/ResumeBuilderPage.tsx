@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAcademy, type ResumeData } from '../context/AcademyContext';
 import { usePageMeta } from '../lib/seo';
+import { ResumeVoiceAssistant, type VoiceFields } from '../components/ResumeVoiceAssistant';
 
 const CLINIC = 'https://clinic.plusmaco.ir/personality/';
 type Row = { id: string; title: string; place: string; date: string; detail: string };
@@ -63,7 +64,7 @@ function downloadText(d: Draft, english: boolean) {
   const a = document.createElement('a'); a.href = url; a.download = english ? 'resume-en.txt' : 'resume-fa.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function ResumeBuilderPage() {
-  const { resumeData, updateResumeData, courses, enrolledIds } = useAcademy();
+  const { resumeData, updateResumeData, courses, enrolledIds, user } = useAcademy();
   const old = resumeData as Extended;
   const initialFa: Draft = { ...blank(), fullName: old.fullName, headline: old.headline, city: old.city, phone: old.phone, email: old.email, summary: old.summary, education: old.education, experience: old.experience, skills: old.skills, targetRole: old.targetRole, collaborationType: old.collaborationType };
   // The established context persists the active draft; the extension stays private to this browser.
@@ -89,6 +90,15 @@ export function ResumeBuilderPage() {
     catch { setNotice('ذخیره محلی در دسترس نیست؛ قبل از خروج، فایل رزومه را دریافت کنید.'); }
   };
   const edit = (patch: Partial<Draft>) => save({ ...builder, [language]: { ...d, ...patch } });
+  const applyVoice = (f: VoiceFields) => {
+    const patch: Partial<Draft> = {};
+    for (const key of ['fullName','headline','city','summary','targetRole'] as const) if (f[key].trim()) patch[key] = f[key].trim();
+    if (f.experience.trim()) patch.experience = [d.experience, f.experience.trim()].filter(Boolean).join('\n');
+    if (f.education.trim()) patch.education = [d.education, f.education.trim()].filter(Boolean).join('\n');
+    if (f.skills.trim()) patch.skills = [...new Set([...d.skills, ...f.skills.split(/[،,؛;\n]+/).map(s=>s.trim()).filter(Boolean)])];
+    if (f.projects.trim()) patch.groups = {...d.groups, projects:[...d.groups.projects,{id:uid(),title:'',place:'',date:'',detail:f.projects.trim()}]};
+    edit(patch); setStep(5);
+  };
   const strField = (key: 'fullName' | 'headline' | 'city' | 'phone' | 'email' | 'summary' | 'experience' | 'education' | 'targetRole' | 'collaborationType' | 'links', label: string, multiline = false, type = 'text') =>
     <Field key={key} label={label} value={d[key]} onChange={v => edit({ [key]: v })} multiline={multiline} type={type} />;
   const setRows = (key: Group, rows: Row[]) => edit({ groups: { ...d.groups, [key]: rows } });
@@ -169,6 +179,8 @@ export function ResumeBuilderPage() {
     </div>
     <div className="grid lg:grid-cols-2 gap-6 items-start">
       <div className="no-print min-w-0 space-y-4">
+        <ResumeVoiceAssistant key={language} language={language} authenticated={!!user} onApply={applyVoice} />
+        <Link to="/career/portfolio" className={secondary + " block text-center"}>ساخت پورتفولیو تصویری پروژه‌ها ←</Link>
         <nav className="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-label="مراحل رزومه">{steps.map((s, i) => <button type="button" key={s} onClick={() => setStep(i)} aria-current={step === i ? 'step' : undefined} className={(step === i ? primary : secondary) + ' text-start text-[length:var(--pm-text-tab)]'}>{s}</button>)}</nav>
         <div className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-6 space-y-4">
           <h2 className="text-[length:var(--pm-text-section)] font-bold">{steps[step]}</h2>

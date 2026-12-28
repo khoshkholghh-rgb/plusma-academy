@@ -12,6 +12,7 @@ const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m
 const CoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
 const CourseDetailPage = lazy(() => import('./pages/CourseDetailPage').then((m) => ({ default: m.CourseDetailPage })));
 const JobsPage = lazy(() => import('./pages/JobsPage').then((m) => ({ default: m.JobsPage })));
+const PortfolioBuilderPage = lazy(() => import('./pages/PortfolioBuilderPage').then((m) => ({ default: m.PortfolioBuilderPage })));
 const ResumeBuilderPage = lazy(() => import('./pages/ResumeBuilderPage').then((m) => ({ default: m.ResumeBuilderPage })));
 const EmployersPage = lazy(() => import('./pages/EmployersPage').then((m) => ({ default: m.EmployersPage })));
 const MediaHubPage = lazy(() => import('./pages/MediaHubPage').then((m) => ({ default: m.MediaHubPage })));
@@ -176,6 +177,7 @@ function AcademyShell() {
               <Route path="/packages" element={<PackagesPage />} />
               <Route path="/packages/:packageId" element={<PackagesPage />} />
               <Route path="/career/resume" element={<ResumeBuilderPage />} />
+              <Route path="/career/portfolio" element={<PortfolioBuilderPage />} />
               <Route path="/employers" element={<EmployersPage />} />
               <Route path="/media" element={<MediaHubPage />} />
               <Route path="/articles" element={<ArticlesPage />} />

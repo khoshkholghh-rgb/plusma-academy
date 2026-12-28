@@ -403,3 +403,33 @@ test('integration: readiness, payment sandbox, LMS gating, ATS consent, versioni
 });
 
 
+
+test('resume assistant validates workflow output and degrades safely without configuration', async (t) => {
+  const { normalizeResumeFields, installResumeAssistant } = await import('./resume-assistant.mjs');
+  assert.deepEqual(normalizeResumeFields('{"fullName":" نمونه ","skills":["BIM","Excel"],"ignored":"no"}'),{fullName:'نمونه',skills:'BIM، Excel'});
+  assert.throws(()=>normalizeResumeFields('not JSON'));
+  assert.throws(()=>normalizeResumeFields({unknown:'value'}));
+  const routes={};
+  const guard=()=>{};
+  installResumeAssistant({get:(p,m,h)=>{assert.equal(m,guard);routes[p]=h;},post:(p,m,h)=>{assert.equal(m,guard);routes[p]=h;}},guard);
+  const oldKey=process.env.ACADEMY_RESUME_DIFY_KEY, oldBase=process.env.ACADEMY_RESUME_DIFY_BASE_URL;
+  const response=()=>({code:200,body:null,status(c){this.code=c;return this;},json(v){this.body=v;return this;}});
+  try {
+    delete process.env.ACADEMY_RESUME_DIFY_KEY;
+    delete process.env.ACADEMY_RESUME_DIFY_BASE_URL;
+    let res=response();routes['/api/career/resume-assistant/status']({},res);assert.deepEqual(res.body,{available:false});
+    res=response();await routes['/api/career/resume-assistant']({user:{id:'test'},body:{}},res);assert.equal(res.code,503);
+    process.env.ACADEMY_RESUME_DIFY_KEY='test-only';
+    process.env.ACADEMY_RESUME_DIFY_BASE_URL='https://example.invalid/v1';
+    res=response();await routes['/api/career/resume-assistant']({user:{id:'test'},body:{transcript:'نمونه',language:'fa',consent:false}},res);assert.equal(res.code,400);
+    t.mock.method(globalThis,'fetch',async (url,options)=>{
+      assert.equal(url,'https://example.invalid/v1/workflows/run');
+      const body=JSON.parse(options.body);assert.notEqual(body.user,'test');assert.equal(body.inputs.transcript,'نمونه');
+      return {ok:true,json:async()=>({data:{status:'succeeded',outputs:{fields:{headline:'مهندس نمونه'}}}})};
+    });
+    res=response();await routes['/api/career/resume-assistant']({user:{id:'test'},body:{transcript:'نمونه',language:'fa',consent:true}},res);assert.equal(res.code,200);assert.deepEqual(res.body,{fields:{headline:'مهندس نمونه'}});
+  } finally {
+    if(oldKey===undefined)delete process.env.ACADEMY_RESUME_DIFY_KEY;else process.env.ACADEMY_RESUME_DIFY_KEY=oldKey;
+    if(oldBase===undefined)delete process.env.ACADEMY_RESUME_DIFY_BASE_URL;else process.env.ACADEMY_RESUME_DIFY_BASE_URL=oldBase;
+  }
+});
