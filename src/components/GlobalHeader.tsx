@@ -27,7 +27,7 @@ const PRODUCT_ITEMS = [
   { title: 'همه محصولات', desc: 'هاب و مقایسه ابزارهای هوشمند', href: 'https://plusmaco.ir/products/', badge: '' },
   { title: 'تدبیر', desc: 'برآورد ، امکان سنجی و تصمیم ساخت', href: 'https://plusmaco.ir/products/tasmim-yar/', badge: 'فعال', live: true },
   { title: 'تدوین', desc: 'دستیار هوشمند حقوقی و قرارداد', href: 'https://plusmaco.ir/products/gharardad-yar/', badge: 'فعال', live: true },
-  { title: 'دانا', desc: 'دستیار هوشمند قوانین و مقررات', href: 'https://plusmaco.ir/products/qanun-yar/', badge: 'فعال', live: true },
+  { title: 'دانا', desc: 'دستیار هوشمند قوانین و مقررات', href: 'https://plusmaco.ir/products/dana/', badge: 'فعال', live: true },
   { title: 'بردار', desc: 'مدیریت پروژه و پیمانکاری', href: 'https://bordar.plusmaco.ir/', badge: 'فعال', live: true },
   { title: 'مدار هوشمند', desc: 'مرکز فرماندهی سازمان و پروژه ها', href: 'https://plusmaco.ir/products/madar/', badge: 'به زودی', live: false },
 ];
